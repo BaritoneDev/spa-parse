@@ -1,0 +1,53 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "spa-parse"
+dynamic = ["version"]
+authors = [
+  { name="BaritoneDev" },
+]
+description = "Read Thermo OMNIC .SPA FTIR spectra, with all their metadata, and convert them to HDF5"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy", "scipy"]
+keywords = ["FTIR", "OMNIC", "spectroscopy", "SPA", "HDF5", "Thermo", "Nicolet"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Chemistry",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+license = "MIT"
+license-files = ["LICEN[CS]E*"]
+
+[project.optional-dependencies]
+plot = ["matplotlib"]
+hdf5 = ["h5py"]
+# Extra HDF5 filters (zstd, blosc2, lz4); files written with them need
+# hdf5plugin (or the same filter plugin) to be read back.
+hdf5-compression = ["spa-parse[hdf5]", "hdf5plugin"]
+# HITRAN-based atmospheric correction (experimental.atmospheric_model);
+# HAPI downloads the line data on the user's machine.
+hitran = ["hitran-api"]
+dev = ["spa-parse[plot,hdf5-compression]", "pytest", "ipykernel", "build", "twine"]
+
+[project.scripts]
+spa-parse = "spa_parse.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/BaritoneDev/spa-parse"
+Issues = "https://github.com/BaritoneDev/spa-parse/issues"
+
+[tool.hatch.version]
+path = "src/spa_parse/__init__.py"
+
+# Without this list the sdist takes every file git tracks.
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/README.md", "/LICENSE", "/CHANGELOG.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

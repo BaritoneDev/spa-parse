@@ -1,0 +1,15 @@
+# Project-local conda env:
+#   conda env create -p ./.conda -f environment.yml
+#   conda activate ./.conda
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  - numpy
+  - scipy
+  - h5py
+  - hdf5plugin
+  - matplotlib
+  - pip:
+      - -e .[dev]
