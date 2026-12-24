@@ -3,9 +3,8 @@ Experimental: OMNIC parameter-set structs for the info subtypes found in
 OMNIC experiment, configuration and report files.
 
 The info subtypes are OMNIC parameter-set IDs; the field names of subtype N
-are OMNIC's own parameter names.  The layouts below were fitted to those
-names and to records in OMNIC's experiment and configuration files.  They
-are not verified against OMNIC and may change.
+are OMNIC's own parameter names, and the types and offsets follow OMNIC's
+definition of each set.
 
 Strings are CString: OMNIC leaves stale text after the NUL in these
 buffers (e.g. "Alpha3\0 MAGNA").
@@ -15,22 +14,13 @@ and are info_length bytes long: for these subtypes aux is the first field
 (it varies, e.g. 0x6666 is the low half of BenchVersion = 0.9).  They are
 not registered in INFO_PAYLOADS; use parameter_set(info).
 
-Confidence per struct:
-
-    DetectorDCParameters      good: 14 x 4 bytes = info_length in all OMNIC
-                              records; 32-byte records (8 fields) use
-                              DetectorDCParametersShort
-    BenchParameters           good: every field decodes to a plausible value
-                              and the enum fields to known members
-    SpectralQualityParameters strings only; the checks are kept raw
-    BenchAccessoryParameters  tentative: mostly zeros in the samples
-    DisplayParameters         tentative: only 4 records
+DETECTOR_DC blocks of 32 bytes (8 of the 14 fields) use
+DetectorDCParametersShort.  SpectralQualityParameters keeps the checks raw.
 """
 
-from ..binary import BinaryStruct, CString, Enum16, Float32, UInt16, UInt32
+from ..binary import BinaryStruct, CString, Enum16, Float32, Int16, Int32, UInt16, UInt32
 from ..enums import (
     BEAMPATH_TYPES,
-    BEAMSPLITTER_TYPES,
     BENCH_TYPES,
     INFO_TYPES,
     SOURCE_TYPES,
@@ -48,16 +38,16 @@ class DetectorDCParameters(BinaryStruct):
     DCCountSample = Float32(0x04)       # 10.0 or 16.0
     DCOffsetBackground = Float32(0x08)
     DCCountBackground = Float32(0x0C)
-    Parameter0 = UInt32(0x10)           # Parameter0..5, Float1..3 and
-    Parameter1 = UInt32(0x14)           # UnApplied are 0 in all records
-    Parameter2 = UInt32(0x18)
-    Parameter3 = UInt32(0x1C)
-    Parameter4 = UInt32(0x20)
-    Parameter5 = UInt32(0x24)
+    Parameter0 = Float32(0x10)           # Parameter0..5, Float1..3 and
+    Parameter1 = Float32(0x14)           # UnApplied are 0 in all records
+    Parameter2 = Float32(0x18)
+    Parameter3 = Float32(0x1C)
+    Parameter4 = Float32(0x20)
+    Parameter5 = Float32(0x24)
     Float1 = Float32(0x28)
     Float2 = Float32(0x2C)
     Float3 = Float32(0x30)
-    UnApplied = UInt32(0x34)            # ScaleLinearizeIFG: 1 before, 0 after linearizing
+    UnApplied = Float32(0x34)           # ScaleLinearizeIFG: 1 before, 0 after linearizing
 
     SIZE = 0x38
 
@@ -79,10 +69,10 @@ class DetectorDCParametersShort(BinaryStruct):
     DCCountSample = Float32(0x04)
     DCOffsetBackground = Float32(0x08)
     DCCountBackground = Float32(0x0C)
-    Parameter0 = UInt32(0x10)
-    Parameter1 = UInt32(0x14)
-    Parameter2 = UInt32(0x18)
-    Parameter3 = UInt32(0x1C)
+    Parameter0 = Float32(0x10)
+    Parameter1 = Float32(0x14)
+    Parameter2 = Float32(0x18)
+    Parameter3 = Float32(0x1C)
 
     SIZE = 0x20
 
@@ -101,7 +91,7 @@ class BenchParameters(BinaryStruct):
     DriverVersion = Float32(0x06)                   # e.g. 8.03
     BeamPath = Enum16(0x0A, BEAMPATH_TYPES)
     Source = Enum16(0x0C, SOURCE_TYPES)
-    Beamsplitter = Enum16(0x0E, BEAMSPLITTER_TYPES)
+    Beamsplitter = Int16(0x0E)                      # slot number + 1, not a BEAMSPLITTER_TYPES code
     Aperture = Float32(0x10)
     Velocity = Float32(0x14)                        # cm/s, e.g. 0.4747
     SSP = Float32(0x18)                             # sample spacing
@@ -112,7 +102,7 @@ class BenchParameters(BinaryStruct):
     BidirectionalScan = UInt16(0x2A)
     RapidScanState = UInt16(0x2C)
     SDP = UInt32(0x2E)                              # scan data points
-    PeakPosition = UInt32(0x32)                     # about SDP / 2
+    PeakPosition = Int32(0x32)                      # about SDP / 2
     LaserFreq = Float32(0x36)                       # e.g. 15799
     LaserAdjust = Float32(0x3A)
     PeakRange = UInt32(0x3E)
@@ -183,9 +173,6 @@ class BenchAccessoryParameters(BinaryStruct):
     """
     INFO_TYPES.BENCH_ACCESSORY_PARAMETERS (0x2F), OMNIC
     "Accessory" (GC interface, microscope and user ports).
-
-    Tentative: the split into 2- and 4-byte fields is the most plausible
-    one for the values seen (mostly 0; 100.0 and 20.0 ramps, 0xFFFF ports).
     """
 
     GCLPRampAmp = Float32(0x00)
@@ -195,27 +182,25 @@ class BenchAccessoryParameters(BinaryStruct):
     GCTLRampFreq = Float32(0x10)
     GCTLSetTemp = Float32(0x14)
     GCLPTemp = Float32(0x18)
-    GCTLTemp = UInt16(0x1C)
-    GCFIDInput = UInt16(0x1E)
-    GCRefTemp = Float32(0x20)
-    GCCntlStat = Float32(0x24)
-    GCCntlReset = UInt16(0x28)
-    MicViewPort = UInt16(0x2A)
-    MicEnaVPort = UInt16(0x2C)
-    MicViewType = UInt16(0x2E)
-    MainUserPort = UInt16(0x30)
-    UserPort2 = UInt16(0x32)
-    ValWheelPos = UInt16(0x34)
+    GCTLTemp = Float32(0x1C)
+    GCFIDInput = Float32(0x20)
+    GCRefTemp = Float32(0x24)
+    GCCntlStat = UInt16(0x28)
+    GCCntlReset = UInt16(0x2A)
+    MicViewPort = UInt16(0x2C)
+    MicEnaVPort = UInt16(0x2E)
+    MicViewType = UInt16(0x30)
+    MainUserPort = UInt16(0x32)
+    UserPort2 = UInt16(0x34)
 
     SIZE = 0x36
 
 
 class DisplayParameters(BinaryStruct):
     """
-    INFO_TYPES.DISPLAY_PARAMETERS (0x20), OMNIC "Display".
+    INFO_TYPES.DISPLAY_PARAMETERS (0x20), OMNIC "Display": a spectral window.
 
-    Tentative: fitted to 4 records.  The flags are 0/1 uint16, the axis
-    limits float32 (e.g. XStart 4000.1, XEnd 650.0).
+    The Show... and similar flags are 0/1 uint16.  Field<n> has no known name.
     """
 
     ShowAnnotation = UInt16(0x00)
@@ -228,50 +213,50 @@ class DisplayParameters(BinaryStruct):
     ShowSpectralDisplay = UInt16(0x0E)
     ShowScrollBar = UInt16(0x10)
     ShowGrid = UInt16(0x12)
-    Mode = UInt16(0x14)
-    XAxisMode = UInt16(0x16)
+    Mode = Int16(0x14)
+    XAxisMode = Int16(0x16)
     XStart = Float32(0x18)
     XEnd = Float32(0x1C)
     Panes = UInt16(0x20)
     PaneLocks = UInt32(0x22)
     SamplingInfo = UInt16(0x26)
-    SIConfig = UInt32(0x28)
-    CurTool = UInt32(0x2C)
-    XCrossHairLoc = Float32(0x30)
-    YCrossHairLoc = Float32(0x34)
-    PeakLoc = UInt16(0x38)
-    StartPeakBase = UInt16(0x3A)
-    EndPeakBase = UInt16(0x3C)
-    PeakHeight = Float32(0x3E)
-    StartAreaRegion = Float32(0x42)
-    EndAreaRegion = Float32(0x46)
-    StartAreaBase = Float32(0x4A)
-    EndAreaBase = Float32(0x4E)
-    Area = Float32(0x52)
-    XCrossHairVal = Float32(0x56)
-    YCrossHairVal = Float32(0x5A)
-    SelectedColor = UInt16(0x5E)
-    YAxisMode = UInt16(0x60)
-    YStartScale = Float32(0x62)
-    YEndScale = Float32(0x66)
-    RegionStart = Float32(0x6A)
-    RegionEnd = Float32(0x6E)
-    BoxTop = Float32(0x72)
-    BoxBottom = Float32(0x76)
-    BoxLeft = Float32(0x7A)
-    BoxRight = Float32(0x7E)
-    ConnectAnnotation = UInt32(0x82)
-    XandYDefaultAnnotation = UInt16(0x86)
-    AllAnnotation = UInt16(0x88)
-    ScaleAll = UInt16(0x8A)
-    AutoStack = UInt16(0x8C)
-    OverlayTitles = UInt16(0x8E)
-    XAxisUnits = UInt16(0x90)
-    UncorrectedArea = UInt16(0x92)
-    UncorrectedPeakHeight = Float32(0x94)
-    PreviewTrans = Float32(0x98)
-    DFinalFormat = UInt32(0x9C)
-    Pad = UInt16(0xA0)
+    SIConfig = UInt16(0x28)
+    CurTool = Int16(0x2A)
+    XCrossHairLoc = Float32(0x2C)
+    YCrossHairLoc = Float32(0x30)
+    PeakLoc = Float32(0x34)
+    StartPeakBase = Float32(0x38)
+    EndPeakBase = Float32(0x3C)
+    PeakHeight = Float32(0x40)
+    StartAreaRegion = Float32(0x44)
+    EndAreaRegion = Float32(0x48)
+    StartAreaBase = Float32(0x4C)
+    EndAreaBase = Float32(0x50)
+    Area = Float32(0x54)
+    XCrossHairVal = Float32(0x58)
+    YCrossHairVal = Float32(0x5C)
+    SelectedColor = UInt32(0x60)
+    YAxisMode = Int16(0x64)
+    YStartScale = Float32(0x66)
+    YEndScale = Float32(0x6A)
+    RegionStart = Float32(0x6E)
+    RegionEnd = Float32(0x72)
+    BoxTop = Float32(0x76)
+    BoxBottom = Float32(0x7A)
+    BoxLeft = Float32(0x7E)
+    BoxRight = Float32(0x82)
+    ConnectAnnotation = UInt16(0x86)
+    XandYDefaultAnnotation = UInt16(0x88)
+    AllAnnotation = UInt16(0x8A)
+    ScaleAll = UInt16(0x8C)
+    AutoStack = UInt16(0x8E)
+    Field47 = UInt16(0x90)
+    XAxisUnits = UInt16(0x92)
+    UncorrectedArea = Float32(0x94)
+    UncorrectedPeakHeight = Float32(0x98)
+    OverlayTitles = UInt16(0x9C)
+    Field52 = UInt16(0x9E)
+    Field53 = UInt16(0xA0)
 
     SIZE = 0xA2
 

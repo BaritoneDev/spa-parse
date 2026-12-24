@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.1 (2026-12-24)
+
+Corrected layouts. No decoded value of a spectrum changes in the samples: the affected fields are 0 there.
+
+- `ExperimentAccessoryInfo`: `Contamination` is a 16-bit flag, not a float, and is followed by a second flag, `Icing`. `LPMMContamination` is gone: it was read across a memory pointer and that flag.
+- Experimental parameter sets of OMNIC's experiment and configuration files:
+    - `DisplayParameters`: wrong from `SIConfig` on;
+    - `BenchAccessoryParameters`: wrong from `GCTLTemp` on; `ValWheelPos` is gone, it is not stored in these files;
+    - `DetectorDCParameters`: `Parameter0`–`5` and `UnApplied` are floats;
+    - `BenchParameters.Beamsplitter` is a slot number, not a beamsplitter code.
+
 ## 0.1.0 (2026-12-19)
 
 First public release.

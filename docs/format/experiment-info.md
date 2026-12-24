@@ -72,7 +72,7 @@ Names follow OMNIC's "SpecQualResults" parameter list, which has the struct's or
 | `LowBenchCutOff` / `HighBenchCutOff` | |
 | `BkgResolution`, `BkgLowCutOff`, `BkgHighCutOff` | measured by the background checks: the cut-offs are non-zero exactly when `BKG_SPECTRAL_RANGE` ran (836 of 985 records; `test_background_checks_store_what_they_measured`), 1.0 / 0 / 0 otherwise. Values such as 32.0 / 3999 / 7401 in the local `BG_file` and `BG_after_73` samples |
 | `BkgCO2Level`, `BkgCO2Actual`, `BkgH2OLevel`, `BkgH2OActual` | Level/Actual pairs: the check's threshold and measured value. `BkgCO2Actual` ≠ 1.0 exactly when `BKG_CO2` ran (4 records); in the OMNIC experiment files the Actual fields hold measured values (75–117) |
-| `Contamination`, `LPMMContamination` | always 0. OMNIC's Icing check has no stored field |
+| `Contamination`, `Icing` | two 16-bit flags around a memory pointer; 0 in all records |
 | `PeakValue` | non-zero with the collect checks enabled |
 | `TargetIfgMin` / `TargetIfgMax` | |
 | `FringesFreq` … `SpecBaseSlope` | 1.0 in the public samples; `SpecCO2Level` / `SpecCO2Actual` 27 / ~100 in the local samples with checks enabled |

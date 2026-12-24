@@ -354,14 +354,14 @@ class ExperimentAccessoryInfoShort(BinaryStruct):
     BkgLowCutOff = UInt32(0x22B)
     BkgHighCutOff = UInt32(0x22F)
     # Check thresholds (Level) and measured values (Actual): 1.0 unless the
-    # check ran; then e.g. Level 27 / Actual 100.1.  OMNIC also lists Icing
-    # here, which has no stored field.
+    # check ran; then e.g. Level 27 / Actual 100.1.
     BkgCO2Level = Float32(0x233)
     BkgCO2Actual = Float32(0x237)
     BkgH2OLevel = Float32(0x23B)
     BkgH2OActual = Float32(0x23F)
-    Contamination = Float32(0x243)                     # [unknown_17], always 0
-    LPMMContamination = Float32(0x247)                 # [unknown_18], always 0
+    # Two flags around a memory pointer (0x245); 0 in all records.
+    Contamination = UInt16(0x243)
+    Icing = UInt16(0x249)
     PeakValue = Float32(0x24B)
     TargetIfgMin = Float32(0x24F)
     TargetIfgMax = Float32(0x253)
