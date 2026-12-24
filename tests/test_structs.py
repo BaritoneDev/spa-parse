@@ -312,7 +312,7 @@ def test_experiment_info_payloads(tmp_path):
     unknown = b"unknown data".ljust(30, b"\x00")
     path = section_file(tmp_path, [
         (SECTION_TYPES.EXPERIMENT_INFORMATION, info_section(INFO_TYPES.LASERFREQ, struct.pack("<f", 15798.0))),
-        (SECTION_TYPES.EXPERIMENT_INFORMATION, info_section(INFO_TYPES.DETECTOR_DC, unknown)),
+        (SECTION_TYPES.EXPERIMENT_INFORMATION, info_section(INFO_TYPES.NIR_DARK, unknown)),
     ])
 
     with SPAFile(path, mode="rb") as spa:
@@ -326,7 +326,7 @@ def test_experiment_info_payloads(tmp_path):
         assert laser.payload.laser_frequency == 15798.0
         assert laser.tail_raw == b""
 
-        assert other.info_type is INFO_TYPES.DETECTOR_DC
+        assert other.info_type is INFO_TYPES.NIR_DARK
         assert other.payload is None
         assert other.raw == unknown
         assert other.tail_raw == bytes(2)  # alignment padding
@@ -335,7 +335,7 @@ def test_experiment_info_payloads(tmp_path):
             SECTION_TYPES.EXPERIMENT_INFORMATION, INFO_TYPES.LASERFREQ
         )] == [15798.0]
         assert spa.sections_of(
-            SECTION_TYPES.EXPERIMENT_INFORMATION, INFO_TYPES.DETECTOR_DC
+            SECTION_TYPES.EXPERIMENT_INFORMATION, INFO_TYPES.NIR_DARK
         ) == [spa.active_sections[1]]
         assert spa.payloads_of(SECTION_TYPES.EXPERIMENT_INFORMATION, INFO_TYPES.STEPSCAN) == []
 

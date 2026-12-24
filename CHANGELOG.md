@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.0 (2026-12-24)
+
+Reads OMNIC's other file types.
+
+- **Groups** (`.spg`) and saved reports: `SPAFile.spectra` gives each spectrum with its own title, time, metadata and interferograms.
+- **Series** (`.srs`): `SRSFile` with the spectra, their times, the background, OMNIC's profiles and the Gram-Schmidt data.
+- **Experiments, configurations and report templates** (`.exp`, `.con`, `.rpt`): 15 parameter sets field by field, menus, toolbars, wheel positions and report fields.
+- **Quant methods** (`.qnt`): `SPAFile.quant_method`.
+- **User libraries** (`.lbd`/`.lbt`): `Library`. Commercial libraries are refused.
+- HDF5 export, plots and the `spa-parse` command work for all of these but libraries.
+- `SPAFile.kind`, `Section.key`; section types are matched on the full 16-bit key.
+
+Changed:
+
+- `ExperimentInfo.payload` returns the parameter sets, so `spa.detector_dc` is no longer `None`. `spa_parse.experimental.parameter_set` still works, but `SpectralQualityParameters.body` is replaced by the decoded fields.
+- `Contamination` and `Icing` read as `bool`.
+
 ## 0.1.1 (2026-12-24)
 
 Corrected layouts. No decoded value of a spectrum changes in the samples: the affected fields are 0 there.

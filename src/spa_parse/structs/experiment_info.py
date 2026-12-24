@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from ..binary import (
     BinaryStruct,
+    Bool16,
     Enum16,
     Enum32,
     FixedString,
@@ -70,6 +71,10 @@ class ExperimentInfo(BinaryStruct):
         multiple of 4, or, for PEAK_TABLE, after the length-prefixed text
         block padded to 4.  All samples follow this.  Raises
         SizeMismatchError.
+
+        In OMNIC's own files only the info block has to fit: OMNIC pads from
+        an uncleared buffer, and a rewritten parameter set can leave the
+        tail of a longer old one behind.
         """
         available = self._available_size
 
@@ -86,6 +91,9 @@ class ExperimentInfo(BinaryStruct):
                 f"ExperimentInfo: info_length {self.info_length} runs past the "
                 f"{available}-byte section"
             )
+
+        if not self._strict:
+            return
 
         if self.info_type == INFO_TYPES.PEAK_TABLE:
             tail = self._file.read(self._offset + end, available - end)
@@ -123,17 +131,40 @@ class ExperimentInfo(BinaryStruct):
     @property
     def payload(self):
         """
-        The subtype struct, or None if the subtype is not ported yet.
+        The subtype struct, or None if the subtype is not ported yet.  Also
+        None for the older, shorter layouts of STEPSCAN and SYSTEM_STATUS in
+        OMNIC's own files (use .raw).
+
+        For a PARAMETER_SETS subtype it is the ParameterSet, which starts at
+        aux and can be shorter than its newest layout.
         """
+        from .parameter_sets import PARAMETER_SETS
         from .payloads import INFO_PAYLOADS, build_payload
 
-        return build_payload(
-            INFO_PAYLOADS,
-            self.info_type,
-            self._file,
-            self.payload_offset,
-            self.payload_size,
-        )
+        if self.info_type in PARAMETER_SETS:
+            return build_payload(
+                PARAMETER_SETS,
+                self.info_type,
+                self._file,
+                self._offset + 6,
+                self.info_length,
+                strict=self._strict,
+            )
+
+        try:
+            return build_payload(
+                INFO_PAYLOADS,
+                self.info_type,
+                self._file,
+                self.payload_offset,
+                self.payload_size,
+                strict=self._strict,
+            )
+        except SizeMismatchError:
+            if self._strict:
+                raise
+
+            return None
 
     @property
     def raw(self):
@@ -360,8 +391,8 @@ class ExperimentAccessoryInfoShort(BinaryStruct):
     BkgH2OLevel = Float32(0x23B)
     BkgH2OActual = Float32(0x23F)
     # Two flags around a memory pointer (0x245); 0 in all records.
-    Contamination = UInt16(0x243)
-    Icing = UInt16(0x249)
+    Contamination = Bool16(0x243)
+    Icing = Bool16(0x249)
     PeakValue = Float32(0x24B)
     TargetIfgMin = Float32(0x24F)
     TargetIfgMax = Float32(0x253)

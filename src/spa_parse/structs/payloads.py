@@ -22,6 +22,7 @@ from .experiment_info import (
 )
 from .flags import ProcessingFlags
 from .interferogram import InterferogramMeta
+from .member import MemberTitle, MemberTitleShort
 from .spectrum import SpectrumMeta
 from .text import Comment, DescriptionAndHistory
 
@@ -38,6 +39,7 @@ SECTION_PAYLOADS = {
     SECTION_TYPES.BASIC_ANNOTATIONS: BasicAnnotations,
     SECTION_TYPES.PROCESSING_FLAGS: ProcessingFlags,
     SECTION_TYPES.BENCH_SETTINGS_AND_OPTICS: BenchOptics,
+    SECTION_TYPES.MEMBER_TITLE: (MemberTitle, MemberTitleShort),
     SECTION_TYPES.EXPERIMENT_INFORMATION: ExperimentInfo,
     SECTION_TYPES.CUSTOM_INFO_1_2: CustomInfoBoxes,
     SECTION_TYPES.ANNOTATIONS: Annotations,
@@ -52,7 +54,7 @@ INFO_PAYLOADS = {
 }
 
 
-def build_payload(registry, key, file, offset, size):
+def build_payload(registry, key, file, offset, size, strict=True):
     """
     Build the struct registered for key over [offset, offset + size), the
     region its header gives it.
@@ -63,6 +65,9 @@ def build_payload(registry, key, file, offset, size):
     Returns None for unregistered keys.  The struct is checked against the
     size (BinaryStruct.check_size): it must fill the region exactly, except
     for the padding its TRAILING allows.  Raises SizeMismatchError.
+
+    strict=False is for OMNIC's own files; it is passed on to the struct,
+    which decides what else to accept (ExperimentInfo.check_size).
     """
     cls = registry.get(key)
 
@@ -79,6 +84,7 @@ def build_payload(registry, key, file, offset, size):
         )
 
     payload = cls(file, offset, size)
+    payload._strict = strict
     payload.check_size()
 
     return payload

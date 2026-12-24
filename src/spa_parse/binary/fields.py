@@ -38,17 +38,28 @@ class Field:
             # SPAHeader.datetime -> UInt32 field object
             return self
 
+        if self._missing(instance):
+            return None
+
         return self.read(
             instance._file,
             instance._offset,
         )
 
     def __set__(self, instance, value):
+        if self._missing(instance):
+            raise ValueError("this block ends before the field")
+
         self.write(
             instance._file,
             instance._offset,
             value,
         )
+
+    def _missing(self, instance):
+        limit = instance._partial_size
+
+        return limit is not None and self.end > limit
 
     def read(self, file, base):
         raise NotImplementedError
@@ -124,6 +135,39 @@ class Float32(StructField):
 
 class Float64(StructField):
     fmt = "<d"
+
+
+class Bool16(StructField):
+    """A Windows BOOL kept in 16 bits."""
+
+    fmt = "<H"
+
+    def read(self, file, base):
+        return bool(super().read(file, base))
+
+    def write(self, file, base, value):
+        super().write(file, base, int(bool(value)))
+
+
+class Array(Field):
+    """count values of the struct format code, read as a tuple."""
+
+    def __init__(self, offset, code, count):
+        super().__init__(offset)
+
+        self.code = code
+        self.count = count
+        self.fmt = f"<{count}{code}"
+
+    @property
+    def size(self):
+        return struct.calcsize(self.fmt)
+
+    def read(self, file, base):
+        return struct.unpack_from(self.fmt, file.mm, base + self.offset)
+
+    def write(self, file, base, value):
+        struct.pack_into(self.fmt, file.mm, base + self.offset, *value)
 
 
 class Bytes(Field):
@@ -325,9 +369,10 @@ class CString(FixedString):
         return decode_text(raw, self._encoding(file))
 
 
-class ConstString(FixedString):
+class ConstString(CString):
     """
-    A fixed-size string whose decoded value must equal `expected`.
+    A NUL-terminated string in a fixed-size buffer that must equal
+    `expected`.  Bytes after the NUL are not compared.
     """
 
     def __init__(
@@ -422,6 +467,10 @@ class Enum8(EnumField):
 
 class Enum16(EnumField):
     fmt = "<H"
+
+
+class EnumInt16(EnumField):
+    fmt = "<h"
 
 
 class Enum32(EnumField):

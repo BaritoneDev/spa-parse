@@ -92,6 +92,14 @@ class BinaryStruct(metaclass=BinaryStructMeta):
     # None (nothing), "zero" (NUL padding) or "any".
     TRAILING = None
 
+    # False in OMNIC's own files (experiments, configurations, ...), whose
+    # blocks can end in leftover memory; set by build_payload.
+    _strict = True
+
+    # Bytes the block holds, for layouts that may stop early: fields beyond it
+    # read as None.  None: every field is there (check_size sees to that).
+    _partial_size = None
+
     def __init__(
         self,
         file,

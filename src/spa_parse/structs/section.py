@@ -1,5 +1,9 @@
 from ..binary import BinaryStruct, Enum8, Int32, SizeMismatchError, UInt8, UInt16, UInt32
-from ..enums import SECTION_TYPES
+from ..enums import FILE_TYPES, SECTION_TYPES, section_key, section_type_of
+from .configuration import MenuItem, Signature, SignatureText, ToolbarState, WheelRecord, toolbar_struct
+
+# Object class of the blocks with a filter wheel's position.
+WHEEL_CLASS = 0x40
 
 
 # ============================================================================
@@ -12,8 +16,9 @@ class SectionMeta(BinaryStruct):
 
     Layout:
 
-        0x00  UInt8   type (key)
-        0x01  UInt8   reserved (variant-dependent; 0x01 for NEWER_LAYOUT_ZEROS)
+        0x00  UInt8   type (low byte of the key)
+        0x01  UInt8   reserved (high byte of the key: 0, or 1 for
+                      EXTENDED_SECTION_TYPES)
         0x02  UInt32  block_offset
         0x06  UInt32  block_length
         0x0A  UInt16  key_index
@@ -24,7 +29,12 @@ class SectionMeta(BinaryStruct):
 
     key_index numbers the records that share a key: 0 for the first, 1 for
     the second, ...  (all 2333 records in the 187 sample files; only
-    EXPERIMENT_INFORMATION ever exceeds 0).  index_long is 0 in all samples.
+    EXPERIMENT_INFORMATION ever exceeds 0).  index_long is 0 in all spectra.
+
+    In group files key_index is the number of the member, and index_long
+    counts its EXPERIMENT_INFORMATION blocks.  OMNIC's own files store the
+    class of the owning object in the high word of index_long and an
+    instance number in the low word (Section.owner_class).
     """
 
     SIZE = 16
@@ -56,30 +66,84 @@ class Section:
     No section payload is read until .payload or .raw is requested.
     """
 
+    # The key-table entry; series files have a longer one.
+    META = SectionMeta
+
+    # Section type -> payload struct; None: SECTION_PAYLOADS.
+    PAYLOADS = None
+
     def __init__(
         self,
         file,
         meta_offset,
         spa=None,
+        index=None,
     ):
         self.file = file
         # The owning SPAFile, used by payloads that need other sections
         # (the x axis of data arrays).
         self.spa = spa
+        # Where such payloads look for them: the file, or in a group file the
+        # GroupMember the section belongs to.
+        self.container = spa
+        # Position in the key table.
+        self.index = index
 
-        self.meta = SectionMeta(
+        self.meta = self.META(
             file,
             meta_offset,
-            SectionMeta.SIZE,
+            self.META.SIZE,
         )
 
     @property
+    def key(self):
+        """The uint16 key of this entry (SectionMeta.type and .reserved)."""
+        return int(self.meta.type) | self.meta.reserved << 8
+
+    @key.setter
+    def key(self, value):
+        self.meta.type = value & 0xFF
+        self.meta.reserved = value >> 8
+
+    @property
     def type(self):
-        return self.meta.type
+        """
+        The SECTION_TYPES member with this key, or the uint16 key itself.
+        """
+        return section_type_of(self.key)
 
     @type.setter
     def type(self, value):
-        self.meta.type = value
+        self.key = section_key(value)
+
+    @property
+    def owner_class(self):
+        """
+        High word of index_long: the class ID (INFO_TYPES numbering) of the
+        object the block belongs to in OMNIC's own files; 0 in spectra.
+        """
+        return self.meta.index_long >> 16 & 0xFFFF
+
+    @property
+    def owner_instance(self):
+        """
+        Low word of index_long: 0 in spectra; in group files it counts the
+        member's EXPERIMENT_INFORMATION blocks.
+        """
+        return self.meta.index_long & 0xFFFF
+
+    @property
+    def strict(self):
+        """Whether the exact size rules of spectra apply (SPAFile.strict_sizes)."""
+        return self.spa is None or self.spa.strict_sizes
+
+    @property
+    def is_free(self):
+        """
+        A slot OMNIC freed when it rewrote a block, holding the old block
+        (key 1 in OMNIC's own files).  No spectrum has key 1.
+        """
+        return not self.strict and self.key == SECTION_TYPES.LIBRARY_GRID_SLOT
 
     @property
     def reserved(self):
@@ -138,22 +202,73 @@ class Section:
 
         self.check_bounds()
 
+        if self.type == SECTION_TYPES.EXPERIMENT_INFORMATION and not self._has_info_header():
+            return self._build(WheelRecord) if self.owner_class == WHEEL_CLASS else None
+
+        cls = self._native_struct()
+
+        if cls is not None:
+            return self._build(cls)
+
         payload = build_payload(
-            SECTION_PAYLOADS,
+            self.PAYLOADS or SECTION_PAYLOADS,
             self.type,
             self.file,
             self.offset,
-            self.length,
+            self.available_length,
+            strict=self.strict,
         )
 
-        if hasattr(payload, "_bind") and self.spa is not None:
-            payload._bind(self.spa, self.type)
+        if hasattr(payload, "_bind") and self.container is not None:
+            payload._bind(self.container, self.type)
 
         return payload
 
+    def _build(self, cls):
+        payload = cls(self.file, self.offset, self.available_length)
+
+        if self.available_length < cls.minimum_size():
+            raise SizeMismatchError(f"{cls.__name__}: {self.available_length}-byte block")
+
+        payload.check_size()
+        return payload
+
+    def _native_struct(self):
+        # Keys with their own meaning in one kind of OMNIC's files.
+        kind = getattr(self.spa, "kind", None)
+
+        if kind == FILE_TYPES.CONFIGURATION:
+            if self.key == 0xA2:
+                return toolbar_struct(int.from_bytes(self.file.read(self.offset, 2), "little"))
+
+            return {0xA1: MenuItem, 0xAD: ToolbarState}.get(self.key)
+
+        if kind in (FILE_TYPES.QUANT_METHOD, FILE_TYPES.REPORT):
+            return {0xC7: Signature, 0xD6: SignatureText}.get(self.key)
+
+        return None
+
+    def _has_info_header(self):
+        # Blocks of a few classes (0x40, some 0x38) in experiment files have
+        # no info header; the others repeat their class as info_type.
+        return self.owner_class in (0, int.from_bytes(self.file.read(self.offset, 2), "little"))
+
+    @property
+    def available_length(self):
+        """
+        length, less what lies past the end of the file.  Only OMNIC's own
+        files can lack bytes there: the unwritten tail of their last block.
+        """
+        return max(min(self.length, self.file.size - self.offset), 0)
+
     def check_bounds(self):
-        """The block the key record points to must lie inside the file."""
-        if self.end > self.file.size:
+        """
+        The block the key record points to must lie inside the file.  In
+        OMNIC's own files it is enough that it starts there.
+        """
+        end = self.end if self.strict else self.offset
+
+        if end > self.file.size:
             raise SizeMismatchError(
                 f"{self.type!r}: block [0x{self.offset:X}, 0x{self.end:X}) "
                 f"runs past the end of the {self.file.size}-byte file"
@@ -170,7 +285,7 @@ class Section:
 
         return self.file.read(
             self.offset,
-            self.length,
+            self.available_length,
         )
 
     @property
@@ -180,7 +295,7 @@ class Section:
         """
         self.check_bounds()
 
-        return self.file.view(self.offset, self.length)
+        return self.file.view(self.offset, self.available_length)
 
     def __repr__(self):
         return (

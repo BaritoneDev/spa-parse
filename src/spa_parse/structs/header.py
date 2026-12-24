@@ -2,12 +2,15 @@ from ..binary import (
     BinaryStruct,
     ConstBytes,
     ConstString,
-    FixedString,
+    CString,
     Timestamp32,
     UInt16,
     UInt32,
 )
-from ..constants import OMNIC_EPOCH, SPA_MAGIC
+from ..constants import OMNIC_EPOCH, SPA_MAGIC, SRS_MAGIC
+
+
+SRS_SIGNATURE_FIELD = ConstString(0x000, 30, SRS_MAGIC)
 
 
 class SPAHeader(BinaryStruct):
@@ -31,13 +34,16 @@ class SPAHeader(BinaryStruct):
 
     SIZE = 0x130
 
+    # Compared up to its NUL, as OMNIC does: it leaves the remaining bytes
+    # unwritten, and they hold leftover memory in some experiment files.
     magic = ConstString(
         0x000,
         30,
         SPA_MAGIC,
     )
 
-    title = FixedString(
+    # Experiment files can have leftover memory after the NUL.
+    title = CString(
         0x01E,
         256,
     )
@@ -50,14 +56,13 @@ class SPAHeader(BinaryStruct):
         also=(b"\x00\x00",),
     )
 
-    file_type = UInt16(0x120)
+    file_type = UInt16(0x120)                         # FILE_TYPES; SPAFile.kind
 
     version = UInt16(0x122)                           # OMNIC HeaderVersion
 
     # Key-table capacity in blocks of 16 records: the first block starts at
     # 0x130 + 256 * key_table_blocks in every SPA (1 in all but one library
-    # file, which has 3 and 48 slots) and SPG sample (2-38).  SRS files use
-    # the same offset differently (0x27 pristine / 0x0F reprocessed).
+    # file, which has 3 and 48 slots) and SPG sample (2-38).
     key_table_blocks = UInt16(0x124)
 
     number_of_sections = UInt16(0x126)

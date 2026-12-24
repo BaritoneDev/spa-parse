@@ -1,6 +1,5 @@
 """
-Experimental layouts: fitted to OMNIC's own files and name lists, not yet
-verified.  Names and offsets may change without notice.
+Experimental processing: names and behaviour may change without notice.
 """
 
 from .parameter_sets import (

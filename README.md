@@ -2,6 +2,16 @@
 
 SPA-Parse reads **.SPA files** from **Thermo Scientific** FTIR spectrometers (e.g., Nicolet iS50R), as written by **OMNIC**. It gives direct Python access to everything in the file: the spectrum, the interferograms and all metadata, much more than a CSV export keeps.
 
+It also reads OMNIC's other files:
+
+| File | Opened with | Contents |
+|---|---|---|
+| `.SPG` groups | `SPAFile`, `spa.spectra` | each spectrum with its own title, time, metadata and interferograms |
+| `.SRS` series (GC-IR, TGA-IR, rapid scan) | `SRSFile` | spectra over time, background, profiles, Gram-Schmidt data |
+| `.EXP`, `.CON`, `.RPT` | `SPAFile` | experiment, configuration and report settings, field by field |
+| `.QNT` quant methods | `SPAFile`, `spa.quant_method` | components, regions, standards, calibration arrays, settings |
+| `.LBD`/`.LBT` libraries | `Library` | user libraries only; commercial libraries are refused |
+
 ## Features
 
 - Python interface to the spectrum, the interferograms and every decoded metadata section
@@ -49,7 +59,7 @@ Tests that need real data run against `.SPA` files in `test_files/`, which git i
 python scripts/fetch_test_files.py        # one file per source, ~4 MB
 python scripts/fetch_test_files.py --all  # every unique .SPA in every source, ~106 MB + ~143 MB of archives (~1500 files)
 ```
-OMNIC group (SPG) and series (SRS) files go to `test_files/omnic_groups/`, apart from the SPA files. They are not read by `SPAFile` yet; [docs/format/spg-srs.md](https://github.com/BaritoneDev/spa-parse/blob/main/docs/format/spg-srs.md) lists what support would take.
+OMNIC group (SPG) and series (SRS) files go to `test_files/omnic_groups/`, apart from the SPA files. [docs/format/spg-srs.md](https://github.com/BaritoneDev/spa-parse/blob/main/docs/format/spg-srs.md) describes them.
 
 Archives need bsdtar for RAR and Info-ZIP `unzip` for Deflate64 zips. Of the 2 GB zip of Zenodo 10839570 only the SPA files are fetched, with HTTP range requests (about 40 MB).
 
@@ -79,6 +89,21 @@ with SPAFile("input.SPA", mode="rb") as spa:
     print(spa.spectrum_meta.resolution, spa.bench_optics.detector)
     print(spa.description_history.text)
     spa.check_sizes()   # verify every stated size in the file
+```
+
+Groups and series:
+```python
+from spa_parse import SPAFile, SRSFile
+
+with SPAFile("group.SPG", mode="rb") as spa:
+    for member in spa.spectra:            # works for a single .SPA too
+        print(member.title, member.datetime)
+        x, y = member.spectrum.to_numpy()
+
+with SRSFile("run.srs") as srs:
+    x, times, values = srs.to_numpy()     # values: (spectra, points); times in minutes
+    for profile in srs.profiles:
+        print(profile.title)
 ```
 
 Overview plot (needs the `plot` extra: `pip install "spa-parse[plot]"`, included in `dev`):

@@ -22,27 +22,10 @@ builds a missing one from its atmospheric interferogram library; that is
 not reimplemented.  Single-beam input is not handled.
 """
 
-import struct
-
 import numpy as np
 
 from ..enums import UNIT_TYPES
-
-
-def _sections(d):
-    n = struct.unpack_from("<H", d, 294)[0]
-    out = []
-    for i in range(n):
-        o = 304 + 16 * i
-        offset, length = struct.unpack_from("<II", d, o + 2)
-        out.append((d[o], offset, length))
-    return out
-
-
-def _matrix(d, offset):
-    """A TQ matrix: u16 rows, u16 columns, u32 count, float32 row-major."""
-    rows, columns, _ = struct.unpack_from("<HHI", d, offset)
-    return np.frombuffer(d, "<f4", rows * columns, offset + 8).reshape(rows, columns)
+from ..spa_file import SPAFile
 
 
 def load_method(path):
@@ -51,39 +34,26 @@ def load_method(path):
     correction uses: regions, spacing, loadings, cumulative variance and
     two options.  Raises ValueError for a method that is not PCR.
     """
-    with open(path, "rb") as f:
-        d = f.read()
+    with SPAFile(path, mode="rb") as spa:
+        method = spa.quant_method
 
-    sections = {}
-    for kind, offset, length in _sections(d):
-        sections.setdefault(kind, (offset, length))
+        if method is None or method.header.MethodType != 0x1F:
+            raise ValueError(f"{path}: not a principal component regression method (type 31)")
 
-    offset = sections[0x98][0]
-    method_type = struct.unpack_from("<H", d, offset)[0]
-    spacing = struct.unpack_from("<f", d, offset + 8)[0]
-    points = struct.unpack_from("<H", d, offset + 12)[0]
-    if method_type != 0x1F:
-        raise ValueError(f"{path}: method type {method_type}, not PCR (31)")
+        header, options = method.header, method.options
+        loadings = method["loadings"].to_numpy().astype(np.float32)
 
-    offset = sections[0x0F][0]
-    regions = []
-    for k in range(struct.unpack_from("<H", d, offset)[0]):
-        f = struct.unpack_from("<13f", d, offset + 8 + 52 * k)
-        regions.append(dict(start=f[4], end=f[6]))
+        if loadings.shape[0] != header.NumPoints:
+            raise ValueError(f"{path}: {loadings.shape[0]} loading rows for {header.NumPoints} points")
 
-    offset = sections[0x9F][0]
-    loadings = _matrix(d, sections[0x16][0]).astype(np.float32)
-    if loadings.shape[0] != points:
-        raise ValueError(f"{path}: {loadings.shape[0]} loading rows for {points} points")
-
-    return dict(
-        regions=regions,
-        spacing=np.float32(spacing),
-        loadings=loadings,
-        cumulative_variance=_matrix(d, sections[0x87][0]).ravel().astype(np.float32),
-        region_check=struct.unpack_from("<h", d, offset + 0xE4)[0] == 12,
-        weighted=bool(struct.unpack_from("<h", d, offset + 0x986)[0]),
-    )
+        return dict(
+            regions=[dict(start=region.start, end=region.end) for region in method.regions],
+            spacing=np.float32(header.DataSpacing),
+            loadings=loadings,
+            cumulative_variance=method["cumulative_variance"].to_numpy().ravel().astype(np.float32),
+            region_check=options.PCRSpecial == 12,
+            weighted=bool(options.PCRWgtIntensity),
+        )
 
 
 def _region_k(method, region):

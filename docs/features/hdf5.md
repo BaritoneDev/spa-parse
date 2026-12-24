@@ -10,9 +10,12 @@
 **Layout version 1** (module docstring and README):
 - **Ordering:** groups keep insertion order (link creation order tracked and indexed) in the logical order spectrum → spectrum_meta → interferograms → instrument → experiment → text → annotations → raw → sections. Attributes follow struct field order.
 - **Field names** are the Python names.
+- **`/spectra/<n>/`** (group files and saved reports) holds one spectrum each, with its title and times and the single-spectrum layout; the root then has no `/spectrum`.
+- **OMNIC's own files:** `/quant_method` (header, options, every named array), `/menu`, `/toolbar`, `/wheels`.
+- **Series files** have `/series` (`values` as spectra × points with `time` and `x` as dimension scales, a `records` table, info, metadata, history), `/gram_schmidt`, `/profiles/<k>` and `/background/<n>` instead.
 - **`/sections`** lists the key table with the HDF5 path of each section.
 - **`/raw`** keeps every section without a decoder, so no information is dropped.
-- **Experimental parameter sets** are written with `experimental=True`. A record the experimental structs reject goes to `/raw`.
+- **Parameter sets** (experiments, configurations, reports) are groups below `/experiment`. Fields an older block lacks are left out, arrays are array attributes, and the parts of the series set (`actions`, `gas_settings`) are subgroups.
 - **Validation:** `check_sizes()` runs first; the output is written to `<name>.partial` and renamed on success, so a damaged SPA raises and leaves no file.
 
 **Size.** Measured with h5py 3.16 on the plot subset and on all 1004 unmodified samples (gzip 0.79 × the SPA total, zstd 0.78 ×):

@@ -8,7 +8,7 @@ dynamic = ["version"]
 authors = [
   { name="BaritoneDev" },
 ]
-description = "Read Thermo OMNIC .SPA FTIR spectra, with all their metadata, and convert them to HDF5"
+description = "Read Thermo OMNIC files (.SPA, .SPG, .SRS and more) with all their metadata, and convert them to HDF5"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["numpy", "scipy"]

@@ -12,7 +12,7 @@ Each 0x82 section is an `ExperimentInfo`: a header `info_type:uint16`, `info_len
 |---|---|---|---|
 | 0x64 | `STEPSCAN` | `StepscanInfo` | 86 (`info_length` 88) |
 | 0x79 | `EXPERIMENT_AND_ACCESSORY` | `ExperimentAccessoryInfo`, or `ExperimentAccessoryInfoShort` in older files | 923, or 663 |
-| 0x9D | `DETECTOR_DC` (was `UNKNOWN_157`) | experimental: `DetectorDCParameters` / `DetectorDCParametersShort` | 56 or 32 |
+| 0x9D | `DETECTOR_DC` (was `UNKNOWN_157`) | `DetectorDCParameters` | 56 or 32 |
 | 0x9E | `SYSTEM_STATUS` | `SystemStatusInfo` | variable + 94 zero bytes |
 | 0xA6 | `LASERFREQ` | a single `Float32` | 4 |
 | 0xAB | `PEAK_TABLE` | `PeakTableInfo` + result block | 524 + block |
@@ -25,11 +25,11 @@ Subtypes whose OMNIC parameter set has no name list (set id = 1000 + subtype), f
 
 | Set | Subtype | Content |
 |---|---|---|
-| 1156 | 0x9C | spectral quality check; uses list 1120, 69 fields |
+| 1156 | 0x9C | system suitability tests, 69 fields ([parameter sets](parameter-sets.md)) |
 | 1158 | 0x9E | verification status text, 5 fields |
 | 1166 | 0xA6 | instrument spectrum info, 2 fields |
-| 1171 | 0xAB | result object, list 10171 |
-| 1178 | 0xB2 | extra info, list 10178, 3 fields |
+| 1171 | 0xAB | result object |
+| 1178 | 0xB2 | extra info, 3 fields |
 | 1188 | 0xBC | NIR dark correction: enable, mode flags, four dark spectra |
 
 The TQ quantification result (subtype 0xB0 inside the 0xAF container) isn't spectral data.
@@ -157,5 +157,5 @@ A single `Float32`. Present in few files. OMNIC class INSTSPEC. Newer OMNIC no l
 
 ## Detector DC (0x9D)
 
-OMNIC class OFFS, "DetectorDC": `DCOffsetSample`, `DCCountSample`, `DCOffsetBackground`, `DCCountBackground`, `Parameter0`–`5`, `Float1`–`3`, `UnApplied` (14 × 4 = 56 bytes). RepOD K7WUSF (Nicolet 6700) stores only the first 8 fields (32 bytes). Both forms are parsed by the experimental structs (chosen by length), not by `INFO_PAYLOADS`.
+OMNIC class OFFS, "DetectorDC": `DCOffsetSample`, `DCCountSample`, `DCOffsetBackground`, `DCCountBackground`, `Parameter0`–`5`, `Float1`–`3`, `UnApplied` (14 × 4 = 56 bytes). RepOD K7WUSF (Nicolet 6700) stores only the first 8 fields (32 bytes). The shorter form is the start of the same layout; its missing fields read as `None`.
 - −`DCOffsetSample` / `DCCountSample` is the mean DC level of a scan, and `DCOffsetBackground` identifies the background used; `UnApplied` records whether the detector linearization ran. Details and the evidence: [transform, linearization](../processing/transform.md).

@@ -25,6 +25,8 @@ from pathlib import Path
 from ._optional import import_optional_dependency
 from .enums import INFO_TYPES, SECTION_TYPES, UNIT_TYPES
 from .spa_file import SPAFile
+from .srs_file import SRSFile, is_srs
+from .structs import ExperimentInfo
 
 
 PAGE_SIZE = (16.5, 11.7)  # A3 landscape, inches
@@ -312,6 +314,101 @@ def overview_figure(spa, *, interferograms="both", annotations=True, pyplot=Fals
     return fig
 
 
+def group_figure(spa, *, pyplot=False):
+    """
+    The spectra of a group file in one figure, coloured in file order: one
+    panel for each combination of x and y units.
+    """
+    from matplotlib import colormaps
+
+    members = spa.spectra
+    panels = {}
+
+    for member in members:
+        meta = member.spectrum_meta
+        panels.setdefault((meta.xunit, meta.dataunit), []).append(member)
+
+    fig = _new_figure(pyplot)
+    axes = fig.subplots(len(panels) or 1, 1, squeeze=False)[:, 0]
+    colors = colormaps["viridis"]
+
+    for ax, ((x_unit, y_unit), group) in zip(axes, panels.items()):
+        notes = []
+
+        for member in group:
+            try:
+                x, y = member.spectrum.x, member.spectrum.values
+                ax.plot(x, y, lw=0.7, color=colors(0.9 * member.index / max(len(members) - 1, 1)),
+                        label=f"{member.index}: {member.title[:60]}")
+            except Exception as exc:
+                notes.append(f"{member.index}: {type(exc).__name__}: {exc}")
+
+        if x_unit != UNIT_TYPES.DATAPOINTS_INTERFEROGRAM:
+            ax.invert_xaxis()
+
+        ax.set_xlabel(_unit_label(x_unit))
+        ax.set_ylabel(_unit_label(y_unit))
+
+        if len(group) <= 20:
+            ax.legend(fontsize=6)
+        if notes:
+            ax.text(0.01, 0.01, "\n".join(notes), transform=ax.transAxes, color="tab:red", fontsize=7)
+
+    fig.suptitle(f"{Path(spa.filepath).name}: {spa.title} ({len(members)} spectra)", x=0.01, ha="left", fontsize=11)
+    return fig
+
+
+def series_figure(srs, *, pyplot=False):
+    """
+    A series file in one figure: all spectra as an image over time, OMNIC's
+    profiles beside it, and the spectra at five times below.
+    """
+    import numpy as np
+    from matplotlib import colormaps
+
+    x, times, values = srs.to_numpy()
+    fig = _new_figure(pyplot)
+    grid = fig.add_gridspec(2, 2, width_ratios=(3, 1), height_ratios=(3, 2))
+    image, side, below = fig.add_subplot(grid[0, 0]), fig.add_subplot(grid[0, 1]), fig.add_subplot(grid[1, :])
+    x_label = _unit_label(srs.x_unit)
+
+    # A few saturated points must not set the colour scale.
+    finite = values[np.isfinite(values)]
+    low, high = np.percentile(finite, (0.5, 99.5)) if finite.size else (0, 1)
+    mesh = image.pcolormesh(x, times, values, vmin=low, vmax=high, cmap="viridis", shading="nearest", rasterized=True)
+    fig.colorbar(mesh, ax=image, label=_unit_label(srs.y_unit), pad=0.01)
+    image.set_xlabel(x_label)
+    image.set_ylabel("Time (min)")
+
+    for profile in srs.profiles:
+        profile_values = np.asarray(profile.values)
+        peak = np.nanmax(np.abs(profile_values), initial=0) or 1
+        side.plot(profile_values / peak, times, lw=0.8, label=f"{profile.title} (/ {peak:.3g})")
+
+    side.set_ylim(image.get_ylim())
+    side.set_xlabel("Profiles, scaled to 1")
+
+    if srs.profiles:
+        side.legend(fontsize=7)
+
+    for i in sorted({round(fraction * (len(times) - 1)) for fraction in (0, 0.25, 0.5, 0.75, 1)}):
+        below.plot(x, values[i], lw=0.7, color=colormaps["viridis"](0.9 * i / max(len(times) - 1, 1)),
+                   label=f"{times[i]:.3f} min")
+
+    margin = 0.05 * (high - low) or 1
+    below.set_ylim(min(low, 0) - 4 * margin, high + 10 * margin)
+    below.set_xlabel(x_label)
+    below.set_ylabel(_unit_label(srs.y_unit))
+    below.legend(fontsize=7)
+
+    if not srs.is_interferogram:
+        image.invert_xaxis()
+        below.invert_xaxis()
+
+    fig.suptitle(f"{Path(srs.filepath).name}: {srs.title} ({len(times)} spectra)", x=0.01, ha="left", fontsize=11)
+    return fig
+
+
 # ============================================================================
 # Page 2: details
 # ============================================================================
@@ -398,6 +495,9 @@ def _struct_blocks(spa):
             if name != "EXPERIMENT_INFORMATION":
                 return _struct_lines(name, payload)
 
+            if not isinstance(payload, ExperimentInfo):
+                return _struct_lines(type(payload).__name__, payload)
+
             info = getattr(payload.info_type, "name", payload.info_type)
             inner = payload.payload
 
@@ -465,14 +565,27 @@ def plot_spa(spa, *, interferograms="both", annotations=True, save=None, show=Fa
     save: a .pdf path gets all pages; other suffixes (.png, ...) get the
     overview only.  show: display the figures with pyplot.
     Returns [overview, details page, ...].
+
+    A group file gives [group_figure, overview of each spectrum, ...]; for
+    the details of one of them, pass it: plot_spa(spa.spectra[3]).  A series
+    file gives [series_figure, overview of each background, ...].
     """
     if isinstance(spa, (str, os.PathLike)):
-        with SPAFile(spa, mode="rb") as opened:
+        with SRSFile(spa) if is_srs(spa) else SPAFile(spa, mode="rb") as opened:
             return plot_spa(opened, interferograms=interferograms, annotations=annotations,
                             save=save, show=show)
 
-    figures = [overview_figure(spa, interferograms=interferograms, annotations=annotations, pyplot=show)]
-    figures += details_figures(spa, pyplot=show)
+    options = dict(interferograms=interferograms, annotations=annotations, pyplot=show)
+
+    if isinstance(spa, SRSFile):
+        figures = [series_figure(spa, pyplot=show)]
+        figures += [overview_figure(background, **options) for background in spa.backgrounds]
+    elif len(getattr(spa, "spectra", ())) > 1:
+        figures = [group_figure(spa, pyplot=show)]
+        figures += [overview_figure(member, **options) for member in spa.spectra]
+    else:
+        figures = [overview_figure(spa, **options)]
+        figures += details_figures(spa, pyplot=show)
 
     if save is not None:
         save = Path(save)

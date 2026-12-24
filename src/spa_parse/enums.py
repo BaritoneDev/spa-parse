@@ -5,13 +5,27 @@ from enum import IntEnum, IntFlag
 # SPA FILE STRUCTURE
 # =============================================================================
 
+class FILE_TYPES(IntEnum):
+    """
+    What a file with the SPA container holds (header file_type).
+    """
+
+    SPECTRUM = 1           # .spa
+    QUANT_METHOD = 4       # .qnt
+    GROUP = 10             # .spg
+    SERIES = 11            # .srs; its own signature and key table
+    EXPERIMENT = 13        # .exp; also report templates, .rpt
+    CONFIGURATION = 15     # .con
+    REPORT = 16            # a saved window or report with its spectra
+
+
 class SECTION_TYPES(IntEnum):
     """
     SPA section/key types.
 
-    Values are the one-byte keys stored in the SPA key table.  They are
-    represented here in hexadecimal because that corresponds directly to the
-    on-disk section identifiers.
+    Values are the low bytes of the uint16 keys in the key table.  The high
+    byte is 0, or 1 for the types in EXTENDED_SECTION_TYPES; section_key
+    gives the full key.
     """
 
     # 16-byte-stride slot grid before the first main block in
@@ -24,6 +38,8 @@ class SECTION_TYPES(IntEnum):
 
     DESCRIPTION_AND_HISTORY = 0x1B
 
+    # Key 0x153.  In the OMNIC demo spectra that have it, a text repeating the
+    # end of the history; the name follows SpectroChemPy and may be wrong.
     RETRIEVED_FROM_LIBRARY = 0x53
 
     METADATA_SAMPLE_INTERFEROGRAM = 0x64
@@ -34,11 +50,11 @@ class SECTION_TYPES(IntEnum):
     BASIC_ANNOTATIONS = 0x68
     PROCESSING_FLAGS = 0x69
     BENCH_SETTINGS_AND_OPTICS = 0x6A
+    MEMBER_TITLE = 0x6B   # one per spectrum in group files
 
     # Child spectra that OMNIC saves with a spectrum: a 24-byte meta section
     # (six u32, as the interferogram meta) and a float32 data section.
-    # OMNIC's key is a u16 (0x17B-0x18D); spa_parse matches its low byte,
-    # with the high byte 0x01 in `reserved`.  Named from OMNIC's code only; no sample has
+    # Keys 0x17B-0x18D.  Named from OMNIC's code only; no sample has
     # them, so they are not parsed.  Kinds 2/3: NIR dark correction (dark
     # interferograms, or the dark single beam / reference and the background
     # dark); 4/5: copied and read but never created; 10: the OMNIC Series
@@ -70,6 +86,65 @@ class SECTION_TYPES(IntEnum):
     ANNOTATIONS = 0xBB
 
 
+class SERIES_SECTION_TYPES(IntEnum):
+    """
+    Keys (complete uint16) that only series files have, next to the
+    SECTION_TYPES of their header, background and profiles.
+    """
+
+    BASIS_VECTOR = 0x6E
+    GRAM_SCHMIDT_INTERFEROGRAMS = 0x6F
+    PROFILE = 0x70
+
+    SERIES_DESCRIPTOR = 0x12C
+    SERIES_DATA = 0x12D
+    SERIES_INFO = 0x145
+
+    # Older OMNIC versions, from its reader's code only: two earlier layouts of
+    # the series info, and a block per spectrum instead of SERIES_DATA (one
+    # with a shorter record header, one with the header only, one complete).
+    SERIES_INFO_1 = 0x6D
+    SERIES_INFO_2 = 0x97
+    SPECTRUM_HEADER_1 = 0x6C
+    SPECTRUM_HEADER_2 = 0x94
+    SPECTRUM_RECORD = 0xD5
+
+
+# Section types whose uint16 key has the high byte 0x01, e.g. 0x180.
+EXTENDED_SECTION_TYPES = frozenset({
+    SECTION_TYPES.RETRIEVED_FROM_LIBRARY,
+    SECTION_TYPES.METADATA_CHILD_2,
+    SECTION_TYPES.METADATA_CHILD_3,
+    SECTION_TYPES.CHILD_2,
+    SECTION_TYPES.CHILD_3,
+    SECTION_TYPES.NEWER_LAYOUT_ZEROS,
+    SECTION_TYPES.METADATA_CHILD_4,
+    SECTION_TYPES.METADATA_CHILD_5,
+    SECTION_TYPES.METADATA_SPLIT_SECOND_HALF,
+    SECTION_TYPES.CHILD_4,
+    SECTION_TYPES.CHILD_5,
+    SECTION_TYPES.SPLIT_SECOND_HALF,
+    SECTION_TYPES.METADATA_CHILD_11,
+    SECTION_TYPES.CHILD_11,
+})
+
+
+def section_key(section_type):
+    """The uint16 key of a section type; an int is taken to be a key."""
+    if section_type in EXTENDED_SECTION_TYPES and isinstance(section_type, SECTION_TYPES):
+        return 0x100 | section_type
+
+    return int(section_type)
+
+
+_TYPES_BY_KEY = {section_key(section_type): section_type for section_type in SECTION_TYPES}
+
+
+def section_type_of(key):
+    """The SECTION_TYPES member with this uint16 key, or the key itself."""
+    return _TYPES_BY_KEY.get(key, key)
+
+
 class INFO_TYPES(IntEnum):
     """
     Subtypes found in Experiment Information / associated information
@@ -85,21 +160,24 @@ class INFO_TYPES(IntEnum):
     DISPLAY_PARAMETERS = 0x20        # DISP, Display
     DATA_COLLECTION_PARAMETERS = 0x23  # CLCTPRM, Collect
     SEARCH_PARAMETERS = 0x26         # SEARCHPRM, Search
+    SPECTRUM_HEADER = 0x29           # SH; the profiles of series files
     BENCH_ACCESSORY_PARAMETERS = 0x2F  # APO, Accessory
     SERIES_COLLECT_PARAMETERS = 0x38   # SCPO, Series collect
     OPTIONS_PARAMETERS = 0x3D        # PREF, Options
+    SERIES_DISPLAY = 0x6E            # display of a series file
     REPORT_PARAMETERS = 0x73         # PLPO, Report
     REPORT_FIELD_PARAMETERS = 0x74   # FPO, Report field
     SPECTRAL_QUALITY_PARAMETERS = 0x78  # SQ, SpecQual
 
     STEPSCAN = 0x64
     EXPERIMENT_AND_ACCESSORY = 0x79  # SQR, SpecQualResults
-    SSC = 0x9C          # SSC; validation prompts, OMNIC files only
+    SSC = 0x9C          # SSC; system suitability tests, OMNIC files only
     DETECTOR_DC = 0x9D  # OFFS, DetectorDC: 14 x 4 bytes (rare)
     SYSTEM_STATUS = 0x9E  # SPV
     LASERFREQ = 0xA6  # INSTSPEC
     PEAK_TABLE = 0xAB  # ResultObj: a named result (RESULT_FORMATS), e.g. "PEAKTABLE"
-    EXINFO = 0xB2  # EXINFO; 4-byte payload, OMNIC files only
+    EXINFO = 0xB2  # EXINFO; 6 bytes, OMNIC files only
+    NIR_DARK = 0xBC  # NIR dark correction; not decoded
 
 
 class RESULT_FORMATS(IntEnum):
@@ -873,3 +951,199 @@ class ANNOTATION_TYPES(IntEnum):
     # Stored as the bytes 48 11.  In the samples it is HEIGHTCORR plus ANNOTATION_FLAGS.ANNOTATION: the
     # corrected-height layout, text "Corrected Ht=..." (2 records).
     REGION_00 = 0x1148
+
+
+# =============================================================================
+# PARAMETER SETS
+# =============================================================================
+#
+# Values of enumerated fields in the parameter sets.
+
+class CORRELATION_TYPES(IntEnum):
+    """How scans are aligned before co-adding."""
+
+    NONE = 0
+    SIMPLE = 1
+    FACTOR_2 = 2
+    FACTOR_8 = 3
+    FACTOR_32 = 4
+    MATCH_FACTOR_2 = 5
+    MATCH_FACTOR_8 = 6
+    MATCH_FACTOR_32 = 7
+    NO_PEAK_SHIFT = 8
+    NO_SHIFT_SIMPLE = 9
+
+
+class UPDATE_METHODS(IntEnum):
+    """When the display is updated during a collection."""
+
+    NONE = 0
+    FIXED_RATE = 1
+    POWER_OF_4 = 2
+    MAX_RATE = 64
+
+
+class DATA_CORRECTIONS(IntEnum):
+    """Correction applied to a collected spectrum."""
+
+    NONE = 0
+    KRAMERS_KRONIG = 1
+    ATMOSPHERIC_SUPPRESSION = 2
+    ATR = 3
+    H2O = 4
+    CO2 = 5
+    H2O_AND_CO2 = 6
+    AUTO_BASELINE = 7
+    ADVANCED_ATR = 8
+    DISPERSION = 9
+
+
+class BACKGROUND_HANDLING(IntEnum):
+    """Which background a collection uses."""
+
+    BEFORE_EVERY_SAMPLE = 0
+    AFTER_EVERY_SAMPLE = 1
+    AFTER_TIME = 2                   # a new one after MaxBackgroundAge minutes
+    USE_FILE = 3
+
+
+class COSMIC_RAY_REJECTIONS(IntEnum):
+    """Threshold for rejecting cosmic rays."""
+
+    NONE = 0
+    LOW = 1
+    MEDIUM = 2
+    HIGH = 3
+
+
+class SERIES_TYPES(IntEnum):
+    """Kind of series."""
+
+    GC_IR = 0
+    TGA_IR = 1
+    RAPID_SCAN = 2
+    KINETICS = 3
+    LINE_MAP = 4
+    AREA_MAP = 5
+    MISCELLANEOUS = 6
+    REAL_TIME = 7
+    HIGH_SPEED_REAL_TIME = 9
+    HIGH_SPEED_REAL_TIME_2 = 10
+
+
+class DIMENSION_TYPES(IntEnum):
+    """
+    Dimensions of the data in a series file.
+    """
+
+    X = 0                            # the axis of the spectra
+    Y = 1                            # their values
+    Z = 2                            # time, or position
+    XI = 3
+    YI = 4
+    STAGE_X = 5
+    STAGE_Y = 6
+    STAGE_Z = 7
+    INDEX = 8
+
+
+class SEARCH_TYPES(IntEnum):
+    """Library search algorithm."""
+
+    CORRELATION = 0
+    ABSOLUTE_DIFFERENCE = 1
+    SQUARED_DIFFERENCE = 2
+    ABSOLUTE_DERIVATIVE = 3
+    SQUARED_DERIVATIVE = 4
+    GALACTIC_CORRELATION = 10
+    UNSCALED_CORRELATION = 11
+    PERCENT_VARIANCE = 12
+    PERCENT_VARIANCE_DERIVATIVE = 13
+
+
+class DISPLAY_MODES(IntEnum):
+    """Spectra on top of each other or stacked."""
+
+    OVERLAY = 0
+    STACK = 1
+
+
+class X_AXIS_MODES(IntEnum):
+    """Scale of the x axis."""
+
+    NORMAL = 0
+    SPLIT_1 = 1
+    SPLIT_2 = 2
+    WAVELENGTH_UM = 3
+    WAVELENGTH_NM = 4
+    ELECTRONVOLTS = 5
+
+
+class Y_AXIS_MODES(IntEnum):
+    """Scaling of the y axis."""
+
+    FULL_SCALE = 0
+    MATCH_SCALE = 1
+    CUSTOM_SCALE = 2
+    COMMON_SCALE = 3
+    OFFSET_SCALE = 4
+    FIXED_SCALE = 5
+    OVER_SCALE_BASELINE = 6
+    OVER_SCALE_MIDPOINT = 7
+    OVER_SCALE_PEAK_MAX = 8
+    EXTENDED_FULL_SCALE = 9          # newer OMNIC versions
+
+
+class DISPLAY_TOOLS(IntEnum):
+    """Active tool of a spectral window."""
+
+    SELECTION = 0
+    CROSSHAIR = 2
+    ANNOTATION = 5
+    BASELINE = 6
+    HORIZONTAL_CURSOR = 7
+    PEAK_HEIGHT = 8
+    AREA = 9
+    REGION = 13
+
+
+class REPORT_FIELD_TYPES(IntEnum):
+    """Contents of a report field."""
+
+    SPECTRA = 1
+    TEXT = 2
+    DATE_TIME = 3
+    SEARCH = 4
+    PEAKS = 5
+    QUANT = 6
+    PROMPT = 7
+    SPECTRUM_TITLE = 8
+    SPECTRUM_TIME = 9
+    COLLECT_INFO = 10
+    BENCH_CONFIGURATION = 11
+    DDE_PARAMETER = 12
+    SPECTRUM_COMMENTS = 13
+    SPECTRUM_HISTORY = 14
+    USER_NAME = 15
+    METAFILE = 18
+    SPECTRAL_QUALITY = 19
+    CLIPBOARD_PICTURE = 20
+    CHEMICAL_STRUCTURE = 21
+    QC_SEARCH = 22
+    CONTOUR = 23
+    MAP_VIDEO_IMAGE = 24
+    MAP_3D_IMAGE = 25
+    SEARCH_BITMAP = 26
+    QC_COMPARE_BITMAP = 27
+    CUSTOM_INFO_1 = 29
+    CUSTOM_INFO_2 = 30
+    SIGNED_BY = 31
+    SIGNATURE_HISTORY = 32
+    NOTEBOOK_INFO = 33
+    SYSTEM_STATUS = 34
+    QCHECK = 35
+    SPECTRUM_SIGNATURE = 36
+    AUTO_SEARCH = 37
+    AUTO_PEAKS = 38
+    AUTO_QUANT = 39
+    AUTO_QC_SEARCH = 40

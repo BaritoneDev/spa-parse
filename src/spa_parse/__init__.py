@@ -1,4 +1,4 @@
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 
 from .enums import *
 from .constants import *
@@ -26,9 +26,16 @@ from .structs import (
     Interferogram,
     InterferogramMeta,
     LaserFrequencyInfo,
+    MemberTitle,
+    MemberTitleShort,
+    PARAMETER_SETS,
+    ParameterSet,
     PeakTable,
     PeakTableInfo,
     ProcessingFlags,
+    QUANT_BLOCKS,
+    QuantMethod,
+    QuantRegion,
     Section,
     SECTION_PAYLOADS,
     SectionMeta,
@@ -40,4 +47,6 @@ from .structs import (
     TextSection,
     parse_peak_table,
 )
-from .spa_file import SPAFile, inspect_spa
+from .spa_file import GroupMember, SPAFile, inspect_spa
+from .srs_file import SeriesBackground, SeriesProfile, SRSFile, inspect_srs, is_srs
+from .library import Library, LibraryEntry, ProtectedLibraryError

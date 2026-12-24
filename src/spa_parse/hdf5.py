@@ -27,8 +27,14 @@ Layout (LAYOUT_VERSION 1), in this order (groups keep insertion order):
                                system/ (rtf, text), peak_table/ (result_format, text or
                                metafile bytes, peaks table)
     /text/comment, /text/history, /text/custom_info
+    /series, /gram_schmidt,    instead of the groups above in series files (.srs):
+    /profiles, /background     values (spectra x points), x and time (minutes), a table of the
+                               records, OMNIC's profiles and the background's spectrum
     /annotations               table: source, type, flags, x, x_label, y_label, text,
                                baseline_start/end, area_start/end (NaN when absent)
+    /spectra/<n>/              group files (.spg) and saved reports: one group per member with
+                               title, datetime, datetime_unix, extended_time and the layout
+                               above, from spectrum to annotations; these are then not in the root
     /sections                  the key table in file order (with type_name), with the HDF5
                                path of each section
     /raw/<index>_<KEY>         bytes of sections without a decoder
@@ -56,10 +62,13 @@ import numpy as np
 
 from ._optional import import_optional_dependency
 from .binary import BitField, EnumField, StructField, Timestamp32
-from .enums import ANNOTATION_TYPES, INFO_TYPES, SECTION_TYPES
+from .enums import ANNOTATION_TYPES, FILE_TYPES, INFO_TYPES, SECTION_TYPES, SERIES_SECTION_TYPES
 from .names import INFO_NAMES
 from .spa_file import SPAFile
+from .srs_file import SRSFile, is_srs
+from .structs import ExperimentInfo, WheelRecord
 from .structs.obc_filters import OBCFILTERS
+from .structs.parameter_sets import ParameterSet
 
 
 FORMAT = "spa_parse.hdf5"
@@ -216,6 +225,8 @@ class _Writer:
             attrs.create(name, value, dtype=base)
         elif isinstance(value, (int, float, np.number)):
             attrs[name] = value
+        elif isinstance(value, tuple):
+            attrs.create(name, np.array(value, dtype=f"<{field.code}"))
         elif value is None:
             pass
         else:
@@ -250,6 +261,8 @@ class _Writer:
 
             if isinstance(value, (enum.Enum, bool, int, float, str, bytes, np.number)):
                 self.attr(target, name, value)
+            elif isinstance(value, ParameterSet):
+                self.struct_attrs(self.group(target, name), value)
 
     # -- datasets ------------------------------------------------------------
 
@@ -280,13 +293,251 @@ class _Writer:
         if source_path is not None:
             self.attr(group, "source_path", source_path)
 
+        if any(member is not spa for member in spa.spectra):
+            self._members(group, spa, paths)
+        else:
+            self._contents(group, spa, paths)
+
+        self._native(group, spa, paths)
+        self._raw_and_sections(group, spa, paths)
+
+    def write_series(self, group, srs, source_path=None):
+        """A series file (SRSFile)."""
+        srs.check_sizes()
+        data = srs.file.read(0, srs.file.size)
+        paths = {}
+
+        for name, value in (
+            ("format", FORMAT), ("layout_version", np.uint16(LAYOUT_VERSION)), ("spa_parse_version", _version()),
+            ("source_name", Path(srs.filepath).name), ("source_size", np.uint32(len(data))),
+            ("source_md5", hashlib.md5(data).hexdigest()), ("encoding", srs.file.encoding), ("title", srs.title),
+            ("file_type", np.uint16(srs.header.file_type)), ("version", np.uint16(srs.header.version)),
+        ):
+            self.attr(group, name, value)
+
+        if source_path is not None:
+            self.attr(group, "source_path", source_path)
+
+        self._series(group, srs, paths)
+        self._profiles(group, srs, paths)
+
+        backgrounds = self.group(group, "background") if srs.backgrounds else None
+
+        for background in srs.backgrounds:
+            target = self.group(backgrounds, str(background.index))
+            self.attr(target, "title", background.title)
+
+            if background.datetime is not None:
+                self.attr(target, "datetime", background.datetime.astimezone(timezone.utc).isoformat())
+
+            self._contents(target, background, paths)
+
+            for section in background.sections_of(SECTION_TYPES.MEMBER_TITLE)[:1]:
+                paths[section.index] = target.name
+
+        self._series_sections(group, srs, paths)
+
+    def _series(self, group, srs, paths):
+        parent = self.group(group, "series")
+        x, times, values = srs.to_numpy()
+
+        dataset = parent.create_dataset("values", data=values, chunks=(1, values.shape[1]), **self.filters)
+        self.attr(dataset, "x_unit", srs.x_unit, type(srs.spectrum_meta).xunit)
+        self.attr(dataset, "y_unit", srs.y_unit, type(srs.spectrum_meta).dataunit)
+
+        for axis, name, scale in ((0, "time", times), (1, "x", x)):
+            target = self.array(parent, name, scale, dtype="<f8")
+            target.make_scale(name)
+            dataset.dims[axis].attach_scale(target)
+
+        self.attr(parent["time"], "unit", "min")
+
+        records = srs.records
+        titles = [record.title.encode("utf-8") for record in records]
+        names = ["number_of_scans", "start_time_cs", "temperature", "pressure", "stage_x", "stage_y", "detector_id",
+                 "peak_height", "direction"]
+        fields = dict(type(records[0]).fields()) if records else {}
+        rows = [tuple(getattr(record, name) or 0 for name in names) + (title,) for record, title in zip(records, titles)]
+        dtype = np.dtype([(name, fields[name].fmt) for name in names if fields]
+                         + [("title", self.string_dtype(b"x" * max(map(len, titles), default=1)))])
+
+        if rows:
+            parent.create_dataset("records", data=np.array(rows, dtype=dtype), **self.filters)
+
+        for name, struct, section_type in (
+            ("info", srs.info, SERIES_SECTION_TYPES.SERIES_INFO),
+            ("spectrum_meta", srs.spectrum_meta, SECTION_TYPES.METADATA_SPECTRUM),
+            ("bench", srs.bench_optics, SECTION_TYPES.BENCH_SETTINGS_AND_OPTICS),
+            ("processing_flags", srs.processing_flags, SECTION_TYPES.PROCESSING_FLAGS),
+            ("custom_info", srs.custom_info, SECTION_TYPES.CUSTOM_INFO_1_2),
+            ("descriptor", srs.descriptor, SERIES_SECTION_TYPES.SERIES_DESCRIPTOR),
+        ):
+            if struct is None:
+                continue
+
+            target = self.group(parent, name)
+            self.struct_attrs(target, struct)
+            self._mark(srs, paths, section_type, target.name)
+
+        for i, dimension in enumerate(srs.descriptor.dimensions):
+            self.struct_attrs(self.group(parent["descriptor"], f"dimension_{i}"), dimension)
+
+        self._mark(srs, paths, SERIES_SECTION_TYPES.SERIES_DATA, dataset.name)
+
+        if srs.description_history is not None:
+            history = self.text(parent, "history", srs.description_history.text)
+            self._mark(srs, paths, SECTION_TYPES.DESCRIPTION_AND_HISTORY, history.name)
+
+        if srs.display is not None:
+            target = self.group(parent, "display")
+            self.struct_attrs(target, srs.display)
+
+            for section in srs.sections_of(SECTION_TYPES.EXPERIMENT_INFORMATION):
+                if section.owner_class == INFO_TYPES.SERIES_DISPLAY:
+                    paths[section.index] = target.name
+
+    def _mark(self, srs, paths, section_type, name, key_index=1):
+        for section in srs.sections_of(section_type):
+            if section.key_index == key_index:
+                paths[section.index] = name
+
+    def _profiles(self, group, srs, paths):
+        basis, interferograms = srs.basis_vectors, srs.gram_schmidt
+
+        if basis or interferograms is not None:
+            parent = self.group(group, "gram_schmidt")
+
+            if basis:
+                dataset = self.array(parent, "basis", [vector.values for vector in basis])
+
+                for section in srs.sections_of(SERIES_SECTION_TYPES.BASIS_VECTOR):
+                    paths[section.index] = dataset.name
+
+            if interferograms is not None:
+                dataset = self.array(parent, "interferograms", interferograms.to_numpy())
+                self._mark(srs, paths, SERIES_SECTION_TYPES.GRAM_SCHMIDT_INTERFEROGRAMS, dataset.name, 0)
+
+        parent = self.group(group, "profiles") if srs.profiles else None
+
+        for profile in srs.profiles:
+            target = self.group(parent, str(profile.index))
+            self.attr(target, "title", profile.title)
+            values = self.array(target, "values", profile.values)
+            self._mark(srs, paths, SERIES_SECTION_TYPES.PROFILE, values.name, profile.index)
+
+            if profile.header is not None:
+                header = self.group(target, "header")
+                self.struct_attrs(header, profile.header)
+
+                for section in srs.sections_of(SECTION_TYPES.EXPERIMENT_INFORMATION):
+                    if (section.owner_class, section.owner_instance) == (INFO_TYPES.SPECTRUM_HEADER, profile.index):
+                        paths[section.index] = header.name
+
+            if profile.description_history is not None:
+                history = self.text(target, "history", profile.description_history.text)
+                self._mark(srs, paths, SECTION_TYPES.DESCRIPTION_AND_HISTORY, history.name, profile.index)
+
+            if profile.processing_flags is not None:
+                flags = self.group(target, "processing_flags")
+                self.struct_attrs(flags, profile.processing_flags)
+                self._mark(srs, paths, SECTION_TYPES.PROCESSING_FLAGS, flags.name, profile.index)
+
+    def _series_sections(self, group, srs, paths):
+        """/raw for the blocks not written elsewhere, and the key table."""
+        raw, rows = None, []
+
+        for section in srs.sections:
+            kind = getattr(section.type, "name", f"KEY_{section.key:02X}")
+
+            if section.index not in paths:
+                raw = raw or self.group(group, "raw")
+                paths[section.index] = self.raw(raw, f"{section.index:02d}_{kind}", section.raw).name
+
+            rows.append((section.index, section.key, kind.encode(), section.offset, section.length,
+                         section.key_index, section.index_long, paths[section.index].encode()))
+
+        dtype = np.dtype([
+            ("index", "<u2"), ("key", "<u2"), ("type_name", self.string_dtype(b"x" * max(len(row[2]) for row in rows))),
+            ("block_offset", "<u8"), ("block_length", "<u4"), ("key_index", "<u4"), ("index_long", "<u4"),
+            ("path", self.string_dtype(b"x" * max(len(row[-1]) for row in rows))),
+        ])
+        group.create_dataset("sections", data=np.array(rows, dtype=dtype))
+
+    def _contents(self, group, spa, paths):
+        """The decoded sections of an SPAFile or GroupMember."""
         self._spectrum(group, spa, paths)
         self._interferograms(group, spa, paths)
         self._instrument(group, spa, paths)
         self._experiment(group, spa, paths)
         self._text(group, spa, paths)
         self._annotations(group, spa, paths)
-        self._raw_and_sections(group, spa, paths)
+
+    def _members(self, group, spa, paths):
+        parent = self.group(group, "spectra")
+        width = len(str(len(spa.spectra) - 1))
+
+        for member in spa.spectra:
+            target = self.group(parent, f"{member.index:0{width}d}")
+            self.attr(target, "title", member.title)
+            stamp = member.datetime
+
+            if stamp is not None:
+                self.attr(target, "datetime", stamp.astimezone(timezone.utc).isoformat())
+                self.attr(target, "datetime_unix", np.int64(stamp.timestamp()))
+                self.attr(target, "extended_time", np.uint32(member.extended_time))
+
+            self._contents(target, member, paths)
+
+            for section in member.sections_of(SECTION_TYPES.MEMBER_TITLE)[:1]:
+                paths[section.index] = target.name
+
+    def _native(self, group, spa, paths):
+        """What only OMNIC's own files hold: quant methods, menus, toolbars, wheel positions."""
+        if spa.quant_method is not None:
+            self._quant_method(group, spa.quant_method, paths)
+
+        kinds = [("menu", 0xA1), ("toolbar", 0xA2)] if spa.kind == FILE_TYPES.CONFIGURATION else []
+        items = {name: [s for s in spa.active_sections if s.key == key] for name, key in kinds}
+        items["wheels"] = [s for s in spa.sections_of(SECTION_TYPES.EXPERIMENT_INFORMATION)
+                           if isinstance(s.payload, WheelRecord)]
+
+        for name, sections in items.items():
+            if not sections:
+                continue
+
+            parent = self.group(group, name)
+
+            for i, section in enumerate(sections):
+                target = self.group(parent, str(i))
+                self.struct_attrs(target, section.payload)
+                paths[section.index] = target.name
+
+    def _quant_method(self, group, method, paths):
+        parent = self.group(group, "quant_method")
+
+        for name, key in (("header", 0x98), ("options", 0x9F)):
+            struct = getattr(method, name)
+
+            if struct is not None:
+                target = self.group(parent, name)
+                self.struct_attrs(target, struct)
+                paths[method.section(key).index] = target.name
+
+        for name in method.names:
+            block = method[name]
+
+            if isinstance(block.values, list):
+                texts = [text.encode("utf-8") for text in block.values]
+                dtype = self.string_dtype(b"x" * max(map(len, texts), default=1))
+                dataset = parent.create_dataset(name, data=np.array(texts, dtype=dtype))
+            else:
+                values = block.to_numpy()
+                dataset = self.array(parent, name, values, dtype=values.dtype)
+
+            paths[method.section(name).index] = dataset.name
+
+        if method.description:
+            paths[method.section(0x83).index] = self.text(parent, "description", method.description).name
 
     def _root(self, group, spa):
         header = spa.header
@@ -317,7 +568,7 @@ class _Writer:
     def _index(self, spa, section_type, info_type=None):
         """Key-table indices of the active sections of a kind."""
         sections = spa.sections_of(section_type, info_type)
-        return [spa.active_sections.index(section) for section in sections]
+        return [section.index for section in sections]
 
     def _spectrum(self, group, spa, paths):
         spectrum, meta = spa.spectrum, spa.spectrum_meta
@@ -327,8 +578,9 @@ class _Writer:
             paths[self._index(spa, SECTION_TYPES.SPECTRUM)[0]] = dataset.name
 
             if meta is not None:
-                dataset.attrs["x_first"] = np.float32(meta.wavenumber_max)
-                dataset.attrs["x_last"] = np.float32(meta.wavenumber_min)
+                x = spectrum.x
+                dataset.attrs["x_first"] = np.float32(x[0])
+                dataset.attrs["x_last"] = np.float32(x[-1])
                 self.attr(dataset, "x_unit", meta.xunit, type(meta).xunit)
                 self.attr(dataset, "y_unit", meta.dataunit, type(meta).dataunit)
             dataset.attrs["n_points"] = spectrum.count
@@ -391,27 +643,21 @@ class _Writer:
             paths[self._index(spa, SECTION_TYPES.PROCESSING_FLAGS)[0]] = target.name
 
     def _experiment(self, group, spa, paths):
-        from .experimental import PARAMETER_SETS, parameter_set
-
         sections = spa.sections_of(SECTION_TYPES.EXPERIMENT_INFORMATION)
         parent = None
         used = {}
 
         for section in sections:
-            index = spa.active_sections.index(section)
+            index = section.index
             info = section.payload
+
+            if not isinstance(info, ExperimentInfo):
+                continue  # no info header: written below, or to /raw
+
             info_type = info.info_type
             inner = info.payload
 
-            experimental = None
-
-            if inner is None and info_type in PARAMETER_SETS:
-                try:
-                    experimental = parameter_set(info)
-                except Exception:
-                    experimental = None   # not a known variant: kept raw
-
-            if inner is None and experimental is None:
+            if inner is None:
                 continue  # no decoder: written to /raw
 
             base = INFO_NAMES.get(info_type, f"info_{int(info_type)}")
@@ -439,14 +685,11 @@ class _Writer:
                 if table is not None:
                     peaks = np.array([tuple(p) for p in table.peaks], dtype=[("position", "<f8"), ("intensity", "<f8")])
                     target.create_dataset("peaks", data=peaks)
-            elif inner is not None:
+            else:
                 if info_type == INFO_TYPES.STEPSCAN:
                     self.attr(target, "stepmode_type", info.stepmode_type)
                     self.attr(target, "stepmode_flags", info.stepmode_flags)
                 self.struct_attrs(target, inner)
-            else:
-                target.attrs["experimental"] = True
-                self.struct_attrs(target, experimental)
 
     def _text(self, group, spa, paths):
         comment, history, custom = spa.comment, spa.description_history, spa.custom_info
@@ -478,7 +721,7 @@ class _Writer:
 
         for section_type in (SECTION_TYPES.BASIC_ANNOTATIONS, SECTION_TYPES.ANNOTATIONS):
             for section in spa.sections_of(section_type):
-                indices.append(spa.active_sections.index(section))
+                indices.append(section.index)
 
                 for record in section.payload:
                     rows.append((
@@ -524,7 +767,7 @@ class _Writer:
         known = [s.type for s in spa.active_sections if isinstance(s.type, SECTION_TYPES)]
         members = sorted(set(known), key=int)
         rows = [
-            (index, int(s.type), enum_text(s.type).encode(), s.reserved, s.offset, s.length,
+            (index, s.key & 0xFF, enum_text(s.type).encode(), s.reserved, s.offset, s.length,
              s.key_index, s.index_long, paths[index].encode())
             for index, s in enumerate(spa.active_sections)
         ]
@@ -569,7 +812,7 @@ def _write_file(target, overwrite, fill):
 
 def to_hdf5(spa, target, *, compression="gzip", level=None, axes=False, overwrite=False):
     """
-    Write one SPA file (an SPAFile or a path) to the HDF5 file target.
+    Write one SPA, group or series file (an SPAFile, SRSFile or a path) to the HDF5 file target.
 
     compression: "gzip" (default, readable by any HDF5), "zstd", "blosc2" or
     "lz4" (need hdf5plugin to write and read), or None.  level overrides the
@@ -578,11 +821,12 @@ def to_hdf5(spa, target, *, compression="gzip", level=None, axes=False, overwrit
     is written.  Returns the target path.
     """
     if isinstance(spa, (str, os.PathLike)):
-        with SPAFile(spa, mode="rb") as opened:
+        with SRSFile(spa) if is_srs(spa) else SPAFile(spa, mode="rb") as opened:
             return to_hdf5(opened, target, compression=compression, level=level, axes=axes, overwrite=overwrite)
 
     def fill(h5):
-        _Writer(h5, compression, level, axes).write(h5, spa)
+        writer = _Writer(h5, compression, level, axes)
+        (writer.write_series if isinstance(spa, SRSFile) else writer.write)(h5, spa)
 
     return _write_file(target, overwrite, fill)
 
@@ -629,6 +873,11 @@ def to_hdf5_collection(paths, target, *, compression="gzip", level=None, axes=Fa
         kwargs = {} if encoding is None else {"encoding": encoding}
 
         for name, path, relative in rows:
+            if is_srs(path):
+                with SRSFile(path, **kwargs) as srs:
+                    writer.write_series(writer.group(h5, name), srs, source_path=relative)
+                continue
+
             with SPAFile(path, mode="rb", **kwargs) as spa:
                 writer.write(writer.group(h5, name), spa, source_path=relative)
 

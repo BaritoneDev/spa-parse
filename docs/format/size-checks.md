@@ -1,6 +1,6 @@
 # Size checks
 
-Every size a header states is checked against what it points to (`SizeMismatchError`, `BinaryFormatError`). The checks run lazily on payload access; `SPAFile.check_sizes()` runs them all. All 870 unmodified samples pass. The modified `Input B` (4 bytes inserted at 708) is rejected; `test_stated_sizes_match` checks both.
+Every size a header states is checked against what it points to (`SizeMismatchError`, `BinaryFormatError`). The checks run lazily on payload access; `SPAFile.check_sizes()` runs them all. OMNIC's own files (`strict_sizes` False) get looser rules, see [native files](native-files.md#in-spa_parse). All 870 unmodified samples pass. The modified `Input B` (4 bytes inserted at 708) is rejected; `test_stated_sizes_match` checks both.
 
 | Stated by | Checked against | Rule |
 |---|---|---|

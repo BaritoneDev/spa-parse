@@ -188,7 +188,7 @@ def test_polish_history_decodes_with_cp1250():
 def test_payloads_resolve(spa_path):
     skip_if_modified(spa_path)  # strict size checks reject the modified file
 
-    from spa_parse import INFO_PAYLOADS, SECTION_PAYLOADS, ExperimentInfo
+    from spa_parse import INFO_PAYLOADS, PARAMETER_SETS, SECTION_PAYLOADS, ExperimentInfo
 
     with SPAFile(spa_path, mode="rb") as spa:
         for section in spa.active_sections:
@@ -204,7 +204,7 @@ def test_payloads_resolve(spa_path):
             if isinstance(payload, ExperimentInfo):
                 assert payload.info_type is not None
                 inner = payload.payload
-                inner_expected = INFO_PAYLOADS.get(payload.info_type)
+                inner_expected = {**INFO_PAYLOADS, **PARAMETER_SETS}.get(payload.info_type)
                 assert (inner is None) if inner_expected is None else (type(inner) in (inner_expected if isinstance(inner_expected, tuple) else (inner_expected,)))
 
 
@@ -230,7 +230,7 @@ def test_lookup_helpers(spa_path):
 def test_experiment_info_layout(spa_path):
     skip_if_modified(spa_path)
 
-    from spa_parse import INFO_TYPES
+    from spa_parse import INFO_TYPES, ParameterSet
 
     with SPAFile(spa_path, mode="rb") as spa:
         for section in spa.sections_of(SECTION_TYPES.EXPERIMENT_INFORMATION):
@@ -246,7 +246,9 @@ def test_experiment_info_layout(spa_path):
 
             payload = info.payload
             if payload is not None and payload.size is not None:
-                assert payload.size + payload.trailing_size == info.payload_size
+                # A parameter set includes aux.
+                expected = info.info_length if isinstance(payload, ParameterSet) else info.payload_size
+                assert payload.size + payload.trailing_size == expected
 
 
 def test_key_index_counts_records_per_key(spa_path):

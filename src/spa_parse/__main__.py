@@ -3,14 +3,15 @@ import sys
 from pathlib import Path
 
 from .spa_file import inspect_spa
+from .srs_file import inspect_srs, is_srs
 
 
 def _parser():
     parser = argparse.ArgumentParser(
         prog="python -m spa_parse",
-        description="Print the header and sections of OMNIC .SPA files.",
+        description="Print the header and sections of OMNIC files (.SPA, .SPG, .SRS, ...).",
     )
-    parser.add_argument("paths", nargs="*", metavar="FILE.SPA")
+    parser.add_argument("paths", nargs="*", metavar="FILE")
     parser.add_argument("--plot", action="store_true", help="show the overview plot (needs matplotlib)")
     parser.add_argument("--save", metavar="DIR", help="save the plots as DIR/<name>.pdf (needs matplotlib)")
     parser.add_argument("--hdf5", metavar="DIR", help="write DIR/<name>.h5 (needs h5py)")
@@ -28,7 +29,7 @@ def main(argv=None):
         return 2
 
     for path in args.paths:
-        inspect_spa(path)
+        (inspect_srs if is_srs(path) else inspect_spa)(path)
 
         if args.plot or args.save:
             from .plot import plot_spa

@@ -6,7 +6,7 @@ The OMNIC SPA layout as `spa_parse` reads it. Offsets are in bytes from the star
 
 | Offset | Field | Notes |
 |---|---|---|
-| 0 | magic "Spectral Data File\r\n" | shared by SPA and SPG; SRS uses "Spectral Exte File" |
+| 0 | magic "Spectral Data File\r\n" | shared by SPA, SPG and OMNIC's experiment, configuration and quant files; SRS uses "Spectral Exte File". OMNIC compares it only up to its NUL: bytes 21–29 are never written and hold leftover memory in some experiment files ([native files](native-files.md#container-rules-from-omnics-code)) |
 | 30 | title | |
 | 288–291 | `file_type`, `version` | `version` (OMNIC `HeaderVersion`) 970 in most files, 521 (older) in the Raman, silk-fibroin, bone and pentazole files |
 | 292 | `key_table_blocks` | key-table capacity in blocks of 16 records; see [key table](#key-table) |
@@ -20,7 +20,7 @@ The OMNIC SPA layout as `spa_parse` reads it. Offsets are in bytes from the star
     - **Multi-scan rapid scan:** `datetime = start + elapsed_ms // 1000` and `extended_time = (elapsed_ms % 1000) // 10`, so the stored time is the end of the collection to 0.01 s. `elapsed_ms` is the difference of two millisecond tick counts and the start is in whole seconds. `extended_time` therefore repeats across collections that take equally long: 62 in a whole 85 s series, 61/62 or 13/14 in others. `Duration` is the same elapsed time scaled to the requested number of scans, so `extended_time` is not `measurement_time_cs % 100`.
     - **Step-scan and single-scan collections:** `datetime` is the start and `extended_time` 0. `Duration` is the collection driver's time, in whole seconds in all step-scan files. Samples: all 520 step-scan and all 30 single-scan rapid files.
     - **A third path** (timing by the PC clock) gives `extended_time = measurement_time_cs % 100`; no sample uses it.
-    - 39 of the 488 header-version-521 rapid-scan files have `extended_time` 0; unexplained. OMNIC reads it only for header version ≥ 521. SPG files have 11 or 88 there.
+    - 39 of the 488 header-version-521 rapid-scan files have `extended_time` 0; unexplained. OMNIC reads it only for header version ≥ 521. In SPG files 296 and 300 hold the last member's CollectTime and ExtendedTime ([SPG and SRS](spg-srs.md)).
 - **Header validation:** `SPAFile` checks the magic and marker on open. The marker at 286 is `1A 00`, or `00 00` in some older (header version 521) demo spectra shipped with OMNIC. Both are accepted; writes store `1A 00`.
 
 **Open:**
@@ -65,13 +65,13 @@ Each 16-byte record (`SectionMeta`, exposed on `Section`):
 | 0x80 | `NEWER_LAYOUT_ZEROS` (128 bytes) | above |
 | 0x82 | `EXPERIMENT_INFORMATION` | [experiment information](experiment-info.md) |
 | 0x92 | `CUSTOM_INFO_1_2` (728 bytes) | [sections](sections.md) |
-| 0x01 | `LIBRARY_GRID_SLOT` (was `UNKNOWN_LIBRARY_SLOT`) | |
+| 0x01 | `LIBRARY_GRID_SLOT` (was `UNKNOWN_LIBRARY_SLOT`) | in OMNIC's experiment and configuration files key 1 marks a **freed slot** (OMNIC sets it when it rewrites a block and reuses the slot later); whether that is its meaning in spectra too is open, no spectrum has one ([native files](native-files.md#container-rules-from-omnics-code)) |
 | 0x53 | `RETRIEVED_FROM_LIBRARY` | stays raw; no samples |
 | 0x7B–0x7E, 0x86–0x8D | child spectra: `METADATA_CHILD_n` (24 bytes) / `CHILD_n` (float32) for kinds 2, 3, 4, 5, 11, and `METADATA_SPLIT_SECOND_HALF` / `SPLIT_SECOND_HALF` (0x88 / 0x8B; kind 10) | stays raw; no samples. Reserved byte 0x01. Kinds: 2/3 NIR dark correction (collection stores the dark interferograms; the ratio stores the dark single beam, or in %R modes 4/13 the reference, as kind 2 and the background dark as kind 3; older OMNIC has the same dark logic but keeps no darks in the result); 4/5 copied, saved and read but created by no newer OMNIC code, probably the other two of the four darks; 10 the OMNIC Series split 2nd half, **or** the TQ reference when 0x80 offset 0 = 100; 11 the TQ difference spectrum (offset 0 = 101). Newer OMNIC's TQ writes the kind 10 reference; nothing writes kind 11 or 101, they are only read. kind 0 and 1 are the background and sample interferograms (0x65/0x67, 0x64/0x66). The meta holds six u32: points, two header words, peak position, physical peak position, laser frequency. A bidirectional (split) collection stores its first half as the sample data (physical peak position 1024) and its second half under 0x88/0x8B (OMNIC keys 0x188/0x18B). With "Split bidirectional interferograms" the OMNIC Series add-on writes that half after its own processing chain, so it is probably a processed spectrum, not a raw interferogram. Not confirmed on a file |
 
-**Key width.** OMNIC's directory record holds the key as a u16 (key, offset u32, size u32, index u16, u32). spa_parse decodes its low byte as `type` and the high byte as `reserved`: 0x80 with 0x01 is OMNIC's key 0x180, and the child spectra are 0x17B–0x18D. This works because no sample or known key has the same low byte with high byte 0. A future key 0x0XX would collide with 0x1XX (a plain 0x86 would read as `METADATA_CHILD_4`); matching the full u16 would fix that, at the cost of changing `SECTION_TYPES` values.
+**Key width.** OMNIC's directory record holds the key as a u16. `Section.type` is the `SECTION_TYPES` member whose full key matches (`section_key`: the member's value, plus 0x100 for `EXTENDED_SECTION_TYPES`), else the u16 itself. So a quant method's 0x7B is not taken for the child spectrum 0x17B, nor 0x182 for experiment information. The member values stay the low bytes, as released in 0.1.0.
 
-OMNIC's experiment, configuration and quant files use many more keys. SPG files add 0x6B; see [SPG and SRS](spg-srs.md).
+OMNIC's experiment, configuration and quant files use many more keys; see [native files](native-files.md). Group files add 0x6B (`MEMBER_TITLE`); see [SPG and SRS](spg-srs.md).
 
 ## Text encoding
 

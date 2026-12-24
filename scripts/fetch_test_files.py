@@ -7,7 +7,8 @@ Download public OMNIC .SPA sample files into test_files/ (ignored by git).
 
 OMNIC group (SPG) and series (SRS) files go to test_files/omnic_groups/, apart
 from the SPA files: by default wodger.spg, CO@Mo_Al2O3.SPG and GC_Demo.srs
-(~7.6 MB), with --all also the other SpectroChemPy SPG/SRS files (~86 MB more).
+(~7.6 MB), with --all also the other SpectroChemPy SPG/SRS files (~86 MB more) and two
+SPG files from Zenodo (3 MB).
 
 With --all, the archive sources (ARCHIVE_SOURCES) are also fetched: each
 archive is downloaded once to test_files/downloads/, checked, and only its
@@ -89,6 +90,14 @@ GROUP_FILES = [
     ("testdata/irdata/omnic_series/rapid_scan_reprocessed.srs", "912e0bc884feec22d71251e092663e974fbe25ae", False),
     ("testdata/irdata/omnic_series/high_speed.srs", "caa540febbc2db0318d1da7e8ef051e5d65959d4", False),
     ("testdata/irdata/subdir/TGAIR-unreadable.srs", "a940cc5e9a33cf48dcff756e73dd20b889ff1387", False),
+]
+
+# SPG files on Zenodo: (record id, license, filename, md5), fetched with --all.
+# Written by a newer OMNIC than the SpectroChemPy ones (a 0x180 block per
+# member), with both interferograms.
+ZENODO_GROUP_FILES = [
+    (7777291, "cc-by-4.0", "d-BAX to 9_1 POPC_TOCL_ATR_FTIR_Data.SPG", "d0291cf643687197594b8fba52930575"),
+    (7777291, "cc-by-4.0", "h-BAX to 9_1 POPC_TOCL_ATR_FTIR_Data.SPG", "6b735bda263c8853e2c78f2dd92840a5"),
 ]
 
 # Zenodo records with loose .SPA files. Record ids are version-specific, so
@@ -739,6 +748,16 @@ def group_jobs(dest, everything):
                 sha,
                 git_blob_sha1_of,
                 "unlicensed",
+            )
+
+    if everything:
+        for record_id, license_id, name, md5 in ZENODO_GROUP_FILES:
+            yield (
+                zenodo_sample_url(record_id, name),
+                dest / GROUPS_DIR / "zenodo" / str(record_id) / safe_name(name),
+                md5,
+                md5_of,
+                license_id,
             )
 
 

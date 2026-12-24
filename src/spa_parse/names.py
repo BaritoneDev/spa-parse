@@ -24,6 +24,7 @@ SECTION_NAMES = {
     SECTION_TYPES.BASIC_ANNOTATIONS: "annotations",
     SECTION_TYPES.PROCESSING_FLAGS: "processing_flags",
     SECTION_TYPES.BENCH_SETTINGS_AND_OPTICS: "bench_optics",
+    SECTION_TYPES.MEMBER_TITLE: "member_title",
     SECTION_TYPES.EXPERIMENT_INFORMATION: "experiment_info",
     SECTION_TYPES.CUSTOM_INFO_1_2: "custom_info",
     SECTION_TYPES.ANNOTATIONS: "annotations",
@@ -43,6 +44,7 @@ HDF_GROUP_NAMES = {
     SECTION_TYPES.BASIC_ANNOTATIONS: "annotations",
     SECTION_TYPES.PROCESSING_FLAGS: "processing_flags",
     SECTION_TYPES.BENCH_SETTINGS_AND_OPTICS: "bench_optics",
+    SECTION_TYPES.MEMBER_TITLE: "member_title",
     SECTION_TYPES.EXPERIMENT_INFORMATION: "experiment_info",
     SECTION_TYPES.CUSTOM_INFO_1_2: "custom_info",
     SECTION_TYPES.ANNOTATIONS: "annotations",
@@ -70,4 +72,7 @@ INFO_NAMES = {
     INFO_TYPES.SPECTRAL_QUALITY_PARAMETERS: "spectral_quality_parameters",
     INFO_TYPES.SSC: "ssc",
     INFO_TYPES.EXINFO: "exinfo",
+    INFO_TYPES.NIR_DARK: "nir_dark",
+    INFO_TYPES.SPECTRUM_HEADER: "spectrum_header",
+    INFO_TYPES.SERIES_DISPLAY: "series_display",
 }

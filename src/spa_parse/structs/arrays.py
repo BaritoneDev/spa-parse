@@ -186,7 +186,8 @@ class Spectrum(_RetardationAxis, DataArray):
     The x axis is linear from SpectrumMeta.wavenumber_max (+16, OMNIC
     "Last X", sample 0) to wavenumber_min (+20, "First X", last sample), in
     SpectrumMeta.xunit: descending wavenumbers for IR spectra, data-point
-    indices for a standalone interferogram (data_type INTERFEROGRAM).
+    indices for a standalone interferogram (data_type INTERFEROGRAM).  Series
+    files store the spectrum of their background the other way round.
 
     Other x axes (see spa_parse.units for the units and the Jacobian):
 
@@ -213,6 +214,10 @@ class Spectrum(_RetardationAxis, DataArray):
         meta = self._meta(SECTION_TYPES.METADATA_SPECTRUM)
         n = self.count
         first, last = meta.wavenumber_max, meta.wavenumber_min
+
+        # The backgrounds of series files, under the same metadata.
+        if self._spa.ascending_x and meta.xunit != UNIT_TYPES.DATAPOINTS_INTERFEROGRAM:
+            first, last = last, first
 
         if n < 2:
             return array("d", [first] * n)

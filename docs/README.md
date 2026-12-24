@@ -12,12 +12,15 @@ Reference notes on the OMNIC SPA format and on how `spa_parse` reads it. Most of
 | [Processing flags](format/processing-flags.md) | the 12-byte bit field block |
 | [Annotations](format/annotations.md) | both annotation section types |
 | [Experiment information](format/experiment-info.md) | the 0x82 container and its subtypes: step-scan, experiment and accessory, system status, peak tables, laser frequency, detector DC |
+| [Parameter sets](format/parameter-sets.md) | collect, bench, search, quality, series and report settings in experiments and configurations |
 | [Step-scan](format/step-scan.md) | what the 520 step-scan files show |
 | [Measurement time](format/measurement-time.md) | how the duration follows from the settings (step-scan and rapid scan) |
 | [Enum values](format/enums.md) | values found in the samples and in OMNIC's value lists |
 | [Unknown fields](format/unknown-fields.md) | what is still unknown, and open hypotheses |
 | [Size checks](format/size-checks.md) | every stated size and what it is checked against |
-| [SPG and SRS](format/spg-srs.md) | group and series files: what support would take |
+| [SPG and SRS](format/spg-srs.md) | group and series files |
+| [Native files](format/native-files.md) | OMNIC's experiment, configuration, quant and report files in the SPA container |
+| [Libraries](format/libraries.md) | OMNIC spectral libraries (.lbd/.lbt) |
 
 ## Processing
 

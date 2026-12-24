@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 
 __all__ = [
     "SPA_MAGIC",
+    "SRS_MAGIC",
     "OMNIC_EPOCH",
     "HEADER_OFFSET",
     "SECTIONS_OFFSET",
@@ -15,6 +16,9 @@ __all__ = [
 
 # Magic string at the start of every SPA file.
 SPA_MAGIC = "Spectral Data File\r\n"
+
+# The same for series files.
+SRS_MAGIC = "Spectral Exte File\r\n"
 
 # OMNIC timestamps are seconds relative to this epoch.
 OMNIC_EPOCH = datetime(
