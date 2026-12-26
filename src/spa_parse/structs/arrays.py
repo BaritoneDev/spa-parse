@@ -300,6 +300,9 @@ class Interferogram(_RetardationAxis, DataArray):
         return self._meta(self._METAS[self._section_type]).points_ZPD_int
 
     def _peak_and_step(self):
+        if self.peak_index is None:
+            raise ValueError("this file does not store the peak of the interferogram")
+
         return self.peak_index, self._meta(SECTION_TYPES.METADATA_SPECTRUM).opd_step
 
     @property
@@ -309,3 +312,49 @@ class Interferogram(_RetardationAxis, DataArray):
     @property
     def x_unit(self):
         return "cm"
+
+
+class ChildSpectrum(DataArray):
+    """
+    A spectrum or interferogram that OMNIC keeps with the main one
+    (CHILD_2 ... CHILD_11, SPLIT_SECOND_HALF in SECTION_TYPES), described by
+    its METADATA_ section.
+
+    As in OMNIC, x is the index of the sample for CHILD_2 to CHILD_5 and the
+    range of the main spectrum for the other two.
+    """
+
+    METAS = {
+        SECTION_TYPES.CHILD_2: SECTION_TYPES.METADATA_CHILD_2,
+        SECTION_TYPES.CHILD_3: SECTION_TYPES.METADATA_CHILD_3,
+        SECTION_TYPES.CHILD_4: SECTION_TYPES.METADATA_CHILD_4,
+        SECTION_TYPES.CHILD_5: SECTION_TYPES.METADATA_CHILD_5,
+        SECTION_TYPES.SPLIT_SECOND_HALF: SECTION_TYPES.METADATA_SPLIT_SECOND_HALF,
+        SECTION_TYPES.CHILD_11: SECTION_TYPES.METADATA_CHILD_11,
+    }
+
+    _SPECTRA = (SECTION_TYPES.SPLIT_SECOND_HALF, SECTION_TYPES.CHILD_11)
+
+    def _expected_count(self):
+        metas = self._spa.payloads_of(self.METAS[self._section_type])
+        return metas[0].ifg_points if metas else None
+
+    @property
+    def x(self):
+        self.check_count()
+
+        if self._section_type not in self._SPECTRA:
+            return array("d", range(self.count))
+
+        meta = self._meta(SECTION_TYPES.METADATA_SPECTRUM)
+        first, last = meta.wavenumber_max, meta.wavenumber_min
+        step = (last - first) / max(self.count - 1, 1)
+
+        return array("d", (first + i * step for i in range(self.count)))
+
+    @property
+    def x_unit(self):
+        if self._section_type not in self._SPECTRA:
+            return UNIT_TYPES.DATAPOINTS_INTERFEROGRAM
+
+        return self._meta(SECTION_TYPES.METADATA_SPECTRUM).xunit

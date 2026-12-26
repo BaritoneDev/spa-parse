@@ -73,8 +73,7 @@ SPECTROCHEMPY_FILES = [
 # OMNIC group (SPG) and series (SRS) files, kept apart from the SPA files in
 # test_files/omnic_groups/ (the SPA tests only collect *.spa).  From the same
 # spectrochempy_data commit: (path in the repository, git blob sha1, in the
-# default selection).  TGAIR-unreadable.srs is one SpectroChemPy itself cannot
-# read.
+# default selection).  The name of TGAIR-unreadable.srs is SpectroChemPy's; it is a valid file.
 GROUPS_DIR = "omnic_groups"
 SPECTROCHEMPY_RAW = (
     "https://raw.githubusercontent.com/spectrochempy/spectrochempy_data/"

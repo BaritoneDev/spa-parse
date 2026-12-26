@@ -11,6 +11,7 @@ from ..binary import (
     BinaryStruct,
     Bool16,
     CString,
+    Enum32,
     Float32,
     Int16,
     Int32,
@@ -19,6 +20,7 @@ from ..binary import (
     UInt32,
     decode_text,
 )
+from ..enums import APODIZATION_TYPES, BENCH_TYPES, UNIT_TYPES
 from .parameter_sets import ParameterSet
 
 
@@ -48,7 +50,8 @@ class QuantMethodHeader(ParameterSet):
 class QuantOptions(ParameterSet):
     """
     Key 0x9F of a quant method: TQ Analyst's settings (OMNIC's
-    parameter names).  Up to 2650 bytes; older files hold less.
+    parameter names).  Up to 2650 bytes, 2982 in newer OMNIC versions; older
+    files hold less.
     """
 
     UseUniqueMeasRegForEachComp = Bool16(0x000)
@@ -229,6 +232,67 @@ class QuantOptions(ParameterSet):
     Instrument_Expired1 = UInt32(0xA50)
     Instrument_Expired2 = UInt32(0xA54)
     DAFStatistic = Bool16(0xA58)
+    # From here on: newer OMNIC versions (2982 bytes).
+    SubRegionType = UInt16(0xA5A)
+    SubAutoType = UInt16(0xA5C)
+    SubAutoSmoothPts = UInt16(0xA5E)
+    SubAutoStartX = Float32(0xA60)
+    SubAutoEndX = Float32(0xA64)
+    ReferencePathlength = Float32(0xA68)
+    CorrectFromReference = UInt16(0xA6C)
+    PathCorrectFromRef = UInt16(0xA6E)
+    SetNaNToZero = UInt16(0xA70)
+    ProtectedLibEntries = UInt32(0xA72)
+    MethodCopyright = CString(0xA76, 256)
+    AllowAlwaysPass = UInt16(0xB76)
+    IsSimulated = Bool16(0xB78)                  # always written as 0
+    IsAltComponents = Bool16(0xB7A)
+    IsAltComposites = Bool16(0xB7C)
+    LockDownStds = UInt16(0xB7E)
+    Amp_DoSpectrumShift = UInt16(0xB80)
+    Amp_DoSpectrumCalibShift = UInt16(0xB82)
+    Amp_SpectrumShift = Float32(0xB84)
+    MONoNormalizeOnPredict = UInt16(0xB88)
+    TPCorrBeforeNonlin = Bool16(0xB8A)
+    QuantPadConvert = UInt16(0xB8C)
+    AutopathlengthOption = UInt16(0xB8E)
+    AutopathlengthWavenumber1 = Float32(0xB90)
+    AutopathlengthWavenumber2 = Float32(0xB94)
+    TPChangedPredict = UInt16(0xB98)              # these three are always written as 0
+    TPChangedOldTemp = Float32(0xB9A)
+    TPChangedOldPres = Float32(0xB9E)
+    Unlock_UserBlock = UInt32(0xBA2)
+
+
+class QuantCollection(ParameterSet):
+    """
+    Key 0x185 of a quant method, in newer OMNIC versions: how the standards
+    were collected (164 bytes, the last 76 unused).  The field names are those
+    of SpectrumHeaderParameters, from which OMNIC copies them.
+    """
+
+    State = UInt32(0x00)                        # 0 empty, 1 without velocity and aperture, 2 complete
+    NumScans = UInt32(0x04)
+    NumBkgScans = UInt32(0x08)
+    Resolution = Float32(0x0C)                  # cm-1
+    Aperture = Float32(0x10)
+    SSP = Float32(0x14)                         # sample spacing
+    Gain = Float32(0x18)
+    BkgGain = Float32(0x1C)
+    Velocity = Float32(0x20)                    # cm/s
+    DetectorID = UInt32(0x24)                   # OMNIC's own number, not a DETECTOR_TYPES code
+    BenchID = Enum32(0x28, BENCH_TYPES)
+    AccessoryID = UInt32(0x2C)
+    LaserFreq = Float32(0x30)                   # cm-1
+    RamanLaserFreq = Float32(0x34)
+    ZeroFill = UInt32(0x38)                     # level
+    ApodizationFunction = Enum32(0x3C, APODIZATION_TYPES)
+    FirstX = Float32(0x40)
+    LastX = Float32(0x44)
+    DataSpacing = Float32(0x48)                 # cm-1
+    XAxisID = Enum32(0x4C, UNIT_TYPES)
+    YAxisID = Enum32(0x50, UNIT_TYPES)
+    Field21 = UInt32(0x54)                      # passed in by the caller; 0 in both files
 
 
 class QuantStrings(BinaryStruct):
@@ -283,6 +347,29 @@ class QuantArray(BinaryStruct):
         values = np.frombuffer(self._file.read(self._offset + 8, self.count * dtype.itemsize), dtype)
 
         return values.reshape(self.rows, self.columns).copy()
+
+
+class QuantNumbers(BinaryStruct):
+    """
+    One UInt16 per component, class or composite, without a header: count
+    comes from the method, and leftover memory may follow.
+    """
+
+    TRAILING = "any"
+    count = 0
+
+    def _size(self):
+        return 2 * self.count
+
+    SIZE = _size
+
+    @property
+    def values(self):
+        return Array(0, "H", self.count).read(self._file, self._offset)
+
+    def to_numpy(self):
+        np = import_optional_dependency("numpy", "Required for to_numpy().")
+        return np.array(self.values, dtype="u2")
 
 
 class QuantRegion:
@@ -358,7 +445,8 @@ class QuantFactors(BinaryStruct):
 
 # (key, first index number) -> (name, kind).  Kinds: "text" a QuantStrings;
 # "float" a QuantArray of float32 or float64 (QuantOptions.SaveArraysAsSingle),
-# "u16", "u32" and "flag" (32-bit BOOL) the other arrays.
+# "f32" one that is always float32, "u16", "u32" and "flag" (32-bit BOOL) the
+# other arrays; "per ..." a QuantNumbers.
 QUANT_BLOCKS = {
     (0x0D, 0): ("components", "text"),
     (0x74, 0): ("abbreviations", "text"),
@@ -367,7 +455,11 @@ QUANT_BLOCKS = {
     (0x0F, 0): ("regions", "float"),
     (0x10, 0): ("standards", "float"),                  # spectra, standards x points
     (0x7A, 0): ("component_in_region", "u16"),
-    (0x73, 0): ("component_types", "u16"),
+    (0x73, 0): ("significant_digits", "u16"),
+    (0xC3, 0): ("component_types", "per component"),
+    (0xD2, 0): ("regions_per_component", "per component"),
+    (0xD3, 0): ("calibration_per_class", "per class"),
+    (0x156, 0): ("component_to_text_file", "per component"),
     (0x72, 0): ("slope_and_intercept", "float"),
     (0x7B, 0): ("expected_range", "float"),
     (0x7C, 0): ("control_limits", "float"),
@@ -386,7 +478,9 @@ QUANT_BLOCKS = {
     (0x12E, 0): ("composite_abbreviations", "text"),
     (0x12F, 0): ("composite_units", "text"),
     (0x130, 0): ("composite_formulas", "text"),
-    (0x131, 0): ("composite_types", "u16"),
+    (0x131, 0): ("composite_significant_digits", "u16"),
+    (0x134, 0): ("composite_types", "per composite"),
+    (0x157, 0): ("composite_to_text_file", "per composite"),
     (0x72, 1): ("composite_slope_and_intercept", "float"),
     (0x7B, 1): ("composite_expected_range", "float"),
     (0x7C, 1): ("composite_control_limits", "float"),
@@ -404,6 +498,8 @@ QUANT_BLOCKS = {
     (0xA0, 2): ("deleted_standard_index", "u32"),
     (0xD8, 0): ("baseline_id", "u32"),
     (0xAC, 0): ("points_per_region", "u32"),
+    (0x193, 0): ("standard_laser_frequency", "float"),
+    (0x194, 0): ("standard_x_shift", "float"),
     # The calibration.
     (0x12, 0): ("concentration_center", "float"),
     (0x13, 0): ("concentration_scale", "float"),
@@ -430,10 +526,12 @@ QUANT_BLOCKS = {
     (0xA6, 0): ("feasibility_anova", "float"),
     (0x80, 0): ("old_performance_index", "float"),
     (0x80, 1): ("new_performance_index", "float"),
+    (0x192, 0): ("pure_spectrum_contribution", "f32"),
+    (0x195, 0): ("detection_factors", "f32"),
     (0x149, 0): ("target_smoothing_coefficients", "float"),
 }
 
-_CODES = {"u16": "H", "u32": "I", "flag": "I"}
+_CODES = {"f32": "f", "u16": "H", "u32": "I", "flag": "I"}
 
 
 class QuantMethod:
@@ -491,6 +589,11 @@ class QuantMethod:
         return self._struct(QuantOptions, 0x9F)
 
     @property
+    def collection(self):
+        """How the standards were collected; None in older files."""
+        return self._struct(QuantCollection, 0x185)
+
+    @property
     def pathlength(self):
         # The oldest files have float64 here.
         return self._struct(QuantPathlength, 0x22) if self.is_single else None
@@ -529,6 +632,10 @@ class QuantMethod:
             raise KeyError(name)
 
         kind = QUANT_BLOCKS[section.key, section.key_index][1]
+
+        if kind.startswith("per "):
+            return self._numbers(section, kind[4:])
+
         cls = QuantStrings if kind == "text" else QuantArray
 
         if section.available_length < cls.minimum_size():
@@ -545,6 +652,18 @@ class QuantMethod:
 
         struct.check_size()
         return struct
+
+    def _numbers(self, section, item):
+        numbers = QuantNumbers(section.file, section.offset, section.available_length)
+
+        if item == "composite":
+            numbers.count = len(self.composites)
+        else:
+            header = self.header
+            numbers.count = header.NumComponents if item == "component" else header.NumClasses
+
+        numbers.check_size()
+        return numbers
 
     def _texts(self, name):
         return self[name].values if name in self else []
@@ -579,7 +698,7 @@ class QuantMethod:
         for name in self.names:
             self[name]
 
-        self.header, self.options, self.pathlength, self.factors
+        self.header, self.options, self.collection, self.pathlength, self.factors
 
     def __repr__(self):
         return f"<QuantMethod components={self.components!r}>"

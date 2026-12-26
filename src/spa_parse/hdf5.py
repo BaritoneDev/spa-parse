@@ -20,6 +20,8 @@ Layout (LAYOUT_VERSION 1), in this order (groups keep insertion order):
     /spectrum_meta             SpectrumMeta fields
     /interferograms/sample     float32; InterferogramMeta fields, peak_index, opd_step
     /interferograms/background
+    /children/<name>           float32; the child spectra OMNIC keeps with the main one
+    /ratio_state               RatioState fields, only when one of them is not 0
     /instrument/bench          BenchOptics fields
     /instrument/processing_flags   raw bytes and every bit field
     /experiment/<name>         one group per info subtype in file order (INFO_NAMES; _2, _3
@@ -63,10 +65,10 @@ import numpy as np
 from ._optional import import_optional_dependency
 from .binary import BitField, EnumField, StructField, Timestamp32
 from .enums import ANNOTATION_TYPES, FILE_TYPES, INFO_TYPES, SECTION_TYPES, SERIES_SECTION_TYPES
-from .names import INFO_NAMES
+from .names import INFO_NAMES, SECTION_NAMES
 from .spa_file import SPAFile
 from .srs_file import SRSFile, is_srs
-from .structs import ExperimentInfo, WheelRecord
+from .structs import ChildSpectrum, ExperimentInfo, WheelRecord
 from .structs.obc_filters import OBCFILTERS
 from .structs.parameter_sets import ParameterSet
 
@@ -467,6 +469,7 @@ class _Writer:
         """The decoded sections of an SPAFile or GroupMember."""
         self._spectrum(group, spa, paths)
         self._interferograms(group, spa, paths)
+        self._children(group, spa, paths)
         self._instrument(group, spa, paths)
         self._experiment(group, spa, paths)
         self._text(group, spa, paths)
@@ -515,7 +518,7 @@ class _Writer:
     def _quant_method(self, group, method, paths):
         parent = self.group(group, "quant_method")
 
-        for name, key in (("header", 0x98), ("options", 0x9F)):
+        for name, key in (("header", 0x98), ("options", 0x9F), ("collection", 0x185)):
             struct = getattr(method, name)
 
             if struct is not None:
@@ -617,12 +620,36 @@ class _Writer:
             if metas:
                 self.struct_attrs(dataset, metas[0])
                 paths[self._index(spa, meta_type)[0]] = dataset.name
-                dataset.attrs["peak_index"] = ifg.peak_index
+
+                if ifg.peak_index is not None:
+                    dataset.attrs["peak_index"] = ifg.peak_index
 
             try:
                 dataset.attrs["opd_step"] = ifg.opd_step
             except Exception:
                 pass
+
+    def _children(self, group, spa, paths):
+        """The spectra OMNIC keeps with the main one, and how it was ratioed."""
+        parent = None
+
+        for data_type, meta_type in ChildSpectrum.METAS.items():
+            for child in spa.payloads_of(data_type)[:1]:
+                parent = parent or self.group(group, "children")
+                dataset = self.array(parent, SECTION_NAMES[data_type], child.values)
+                paths[self._index(spa, data_type)[0]] = dataset.name
+
+                for meta in spa.payloads_of(meta_type)[:1]:
+                    self.struct_attrs(dataset, meta)
+                    paths[self._index(spa, meta_type)[0]] = dataset.name
+
+        state = spa.ratio_state
+
+        # Empty in nearly every file; the bytes are in /raw all the same.
+        if state is not None and (state.ratio_mode or state.unknown or state.sign_marker):
+            target = self.group(group, "ratio_state")
+            self.struct_attrs(target, state)
+            paths[self._index(spa, SECTION_TYPES.NEWER_LAYOUT_ZEROS)[0]] = target.name
 
     def _instrument(self, group, spa, paths):
         bench, flags = spa.bench_optics, spa.processing_flags
@@ -666,7 +693,7 @@ class _Writer:
 
             parent = parent or self.group(group, "experiment")
             target = self.group(parent, name)
-            self.attr(target, "info_type", info_type, type(info).info_type)
+            self.attr(target, "info_type", info_type, ExperimentInfo.info_type)
             target.attrs["aux"] = np.uint16(info.aux)
             paths[index] = target.name
 

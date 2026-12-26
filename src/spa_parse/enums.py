@@ -53,13 +53,14 @@ class SECTION_TYPES(IntEnum):
     MEMBER_TITLE = 0x6B   # one per spectrum in group files
 
     # Child spectra that OMNIC saves with a spectrum: a 24-byte meta section
-    # (six u32, as the interferogram meta) and a float32 data section.
-    # Keys 0x17B-0x18D.  Named from OMNIC's code only; no sample has
-    # them, so they are not parsed.  Kinds 2/3: NIR dark correction (dark
-    # interferograms, or the dark single beam / reference and the background
-    # dark); 4/5: copied and read but never created; 10: the OMNIC Series
-    # split 2nd half, or the TQ reference when 0x80 offset 0 is 100; 11: the
-    # TQ difference spectrum (offset 0 is 101).
+    # (InterferogramMeta) and a float32 data section (ChildSpectrum).
+    # Keys 0x17B-0x18D.  Named from OMNIC's code only; no sample has them.
+    # 2 to 5 are "Ratio1" to "Ratio4" to OMNIC: 2/3 the NIR dark correction
+    # (dark interferograms, or the dark single beam / reference and the
+    # background dark), 4/5 never created.  The split second half ("SubRef1")
+    # is the second half of a bidirectional scan, or the reference
+    # spectrum of a quantification when RatioState.ratio_mode is 100.
+    # 11 ("Minuend1") is the spectrum that was subtracted from.
     METADATA_CHILD_2 = 0x7B
     METADATA_CHILD_3 = 0x7C
     CHILD_2 = 0x7D

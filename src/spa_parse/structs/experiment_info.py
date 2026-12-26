@@ -132,8 +132,9 @@ class ExperimentInfo(BinaryStruct):
     def payload(self):
         """
         The subtype struct, or None if the subtype is not ported yet.  Also
-        None for the older, shorter layouts of STEPSCAN and SYSTEM_STATUS in
-        OMNIC's own files (use .raw).
+        None for a block in OMNIC's own files that does not hold the struct,
+        such as a SYSTEM_STATUS with OMNIC's memory pointers instead of the
+        texts (use .raw).
 
         For a PARAMETER_SETS subtype it is the ParameterSet, which starts at
         aux and can be shorter than its newest layout.
@@ -274,6 +275,23 @@ class ExperimentInfo(BinaryStruct):
             return self.aux
 
 
+class OwnedExperimentInfo(ExperimentInfo):
+    """
+    An information block whose info_type is stored as 0, in some of OMNIC's
+    experiment files: the class of the object it belongs to
+    (Section.owner_class) tells the type.
+    """
+
+    def __init__(self, file, offset, available_size, owner_class):
+        super().__init__(file, offset, available_size)
+        self._owner_class = owner_class
+        self._strict = False
+
+    @property
+    def info_type(self):
+        return INFO_TYPES(self._owner_class)
+
+
 # ============================================================================
 # Subtype payloads
 # ============================================================================
@@ -336,6 +354,10 @@ class StepscanInfo(BinaryStruct):
     Resolution = Float32(0x52)
 
     SIZE = 0x56
+
+    # Experiment files of header versions 410 (up to SettlingFactorRange) and
+    # 500 (6 bytes more, 0 in both files, so SampleSpacing is uncertain there).
+    OLDER_SIZES = (0x4E, 0x54)
 
 
 class ExperimentAccessoryInfoShort(BinaryStruct):

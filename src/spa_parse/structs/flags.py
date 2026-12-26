@@ -1,12 +1,33 @@
 from ..binary import BinaryStruct, BitField, Bytes
 
 
+class _AllBytes(Bytes):
+    """The whole block, also when it is shorter."""
+
+    def _missing(self, instance):
+        return False
+
+    def __get__(self, instance, owner=None):
+        if instance is None:
+            return self
+
+        return instance._file.read(instance._offset, min(instance.size, self.size))
+
+    def __set__(self, instance, value):
+        size = min(instance.size, self.size)
+
+        if len(value) != size:
+            raise ValueError(f"expected {size} bytes, got {len(value)}")
+
+        instance._file.write(instance._offset, value)
+
+
 class ProcessingFlags(BinaryStruct):
     """
     SECTION_TYPES.PROCESSING_FLAGS: 12 bytes of flags.
 
-    OMNIC's layout: a u16
-    version (2), then two u32 bit masks, bits 0-31 in bytes 2-5 and bits
+    OMNIC's layout: the
+    number of masks (u16, 2), then two u32 bit masks, bits 0-31 in bytes 2-5 and bits
     32-63 in bytes 6-9.  OMNIC writes 10 bytes; the samples have 12, the
     last two always 0.  Bits 0-41 are named after the labels OMNIC's
     JCAMP-DX export prints under ##DATA PROCESSING, bits 42-45 after the
@@ -25,9 +46,9 @@ class ProcessingFlags(BinaryStruct):
       neither.
     """
 
-    raw = Bytes(0x00, 12)
+    raw = _AllBytes(0x00, 12)
 
-    bitfield_0 = BitField(0x00, 0, 8)                 # version, always 2
+    bitfield_0 = BitField(0x00, 0, 8)                 # number of masks, always 2
     bitfield_1 = BitField(0x01, 0, 8)
 
     # Coarse nibbles and bytes, overlaid by the named bits below.
@@ -111,6 +132,29 @@ class ProcessingFlags(BinaryStruct):
     h2o_corrected = BitField(0x07, 5)
 
     SIZE = 12
+
+    # OMNIC reads as many masks as the first number says, at most 2.  Another
+    # number than 2 is not known from any file.
+    @classmethod
+    def minimum_size(cls):
+        return 6
+
+    def _masks(self):
+        return int.from_bytes(self._file.read(self._offset, 2), "little")
+
+    def _older_size(self):
+        available = self._available_size
+        written = 2 + 4 * self._masks()
+
+        if available in (written, (written + 3) // 4 * 4) and available >= 6:
+            return available
+
+        return None
+
+    @property
+    def _partial_size(self):
+        # What follows a single mask is not a second one.
+        return 6 if self._masks() == 1 else self._older_size()
 
     NAMED = (
         "fft",

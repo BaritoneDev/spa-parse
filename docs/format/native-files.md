@@ -58,17 +58,21 @@ Names are OMNIC's own parameter names.
 | Key | Content |
 |---|---|
 | 0x98 | method header, 890 B or 374 B (`QuantMethodHeader`): type (31 PCR, 68 measurement only), components, standards, regions, spacing, points, y unit code, revision, standards library, developer |
-| 0x9F | settings, up to 2650 B (`QuantOptions`): 186 of TQ Analyst's parameters 9–365, e.g. `PCRSpecial` +0xE4, `PCRWgtIntensity` +0x986, `SaveArraysAsSingle` +0x9C |
+| 0x9F | settings (`QuantOptions`), up to 2650 B, 2982 B in newer OMNIC versions: 215 of TQ Analyst's parameters 9–399, e.g. `PCRSpecial` +0xE4, `PCRWgtIntensity` +0x986, `SaveArraysAsSingle` +0x9C |
 | 0x0D, 0x74, 0x23 | names, abbreviations and units of the components |
 | 0x83 | description (text from +4) |
 | 0x0E, 0x10 | concentrations (standards × components), spectra of the standards |
 | 0x0F | regions, 13 floats each: measurement type, baseline type, baseline points, constant, start, –, end, baseline region 1 (7, 9), component (8), baseline region 2 (10, 12), minimum height (11); 5 floats in the oldest files |
 | 0x22 | pathlength: u16 type, u16 count, a region, a value per standard |
 | 0x99 | factors: u16 components, used per component, maximum per component |
-| 0x7A, 0x73 | component in region, component types |
+| 0x7A | component in region |
+| 0x73, 0x131 | significant digits of the results, per component and per composite |
+| 0xC3, 0xD2, 0x156 | per component, a u16 each without a header: type, number of regions, whether it goes to the text file |
+| 0xD3 | the same per class: calibration per class |
+| 0x134, 0x157 | the same per composite: type, text file |
 | 0x7B, 0x7C, 0x132, 0xBD | expected range, control limits, threshold limits, uncertainty limits (`key_index` 0: components, 1: composites; 0xBD/1 is the critical RMSE, 0x183 the composites' uncertainty) |
 | 0x72 | slope and intercept (0 components, 1 composites) |
-| 0xC5, 0x12E–0x131 | composites: names, abbreviations, units, formulas, types |
+| 0xC5, 0x12E–0x130 | composites: names, abbreviations, units, formulas |
 | 0x7F, 0x9C, 0x9D, 0x15C, 0x81, 0xA0, 0xD8 | per standard: usage, displayed, correction usage, variation group, temperature and pressure, index (0 used, 1 feasibility, 2 deleted), baseline ID |
 | 0xAC, 0x7E | points per region (further index numbers per component), usage mask per point |
 | 0x16, 0x17, 0x18, 0x12–0x15, 0x87 | calibration: loadings (points × factors), regression, scores (standards × factors), centers and scales, cumulative variance in % |
@@ -81,7 +85,11 @@ Names are OMNIC's own parameter names.
 | 0x84, 0x88, 0xDE | application ID, TQ's fixed-parameter dump, temperature and pressure settings |
 
 By shape and value only: the names of 0x12–0x18. The check that the names are right: `PCRSpecial` = 12 and `PCRWgtIntensity` are the two options the atmospheric suppression was found to depend on, at the offsets found there by experiment; the 35 PCR methods have loadings, scores and variance of matching sizes, the variance rising from 0 towards 100 %.
-- Newer OMNIC versions add 0x185 (164 B); not decoded.
+- **Newer OMNIC versions add** (two of the shipped methods have the first two; the others from the writer's code only):
+    - 29 fields at the end of 0x9F, from +0xA5A: `ReferencePathlength`, `MethodCopyright`, `AllowAlwaysPass`, `LockDownStds`, `AutopathlengthOption`, …; all 0 in both methods, which hold 2940 B;
+    - 0x185 (164 B, `QuantCollection`, `method.collection`): how the standards were collected (scans, resolution, aperture, velocity, bench, laser, apodization, x range), copied from the first standard's header;
+    - 0x192 pure-spectrum contribution, 0x195 detection factors, 0x193 laser frequency and 0x194 x shift per standard;
+    - 0x190 and 0x191, alternative components and composites, and 0x18E, arrays of unknown meaning: raw.
 
 **In spa_parse:** `spa.quant_method` (`QuantMethod`): `components`, `units`, `regions`, `header`, `options`, `factors`, `method["loadings"].to_numpy()`, `method.names`. The atmospheric suppression's `load_method` uses it.
 
@@ -96,9 +104,9 @@ Its `key_index` numbers panes, not spectra (`index_long` tells those of a pane a
 ## In spa_parse
 
 - **`SPAFile` opens all of these**; `spa.kind` (`FILE_TYPES`) tells what a file is, `Section.key` gives the full key, `owner_class`/`owner_instance` the object a block belongs to and `is_free` a freed slot. `SPAFile.strict_sizes` is False here: leftover bytes after an info block are accepted, and the last block may lack bytes at the end of the file (67 files, always the tail after a complete info block).
-- **Parameter sets:** every set but NIR dark has its [struct](parameter-sets.md). Four older step-scan and system-status blocks stay raw.
+- **Parameter sets:** every set but NIR dark has its [struct](parameter-sets.md). A system-status block with memory pointers instead of its texts stays raw. In four series blocks the type in the info header is 0; the class of the owning object tells it.
 - **Contents:** `spa.wheels`, `spa.menu_items`, `spa.toolbar_buttons`, `spa.report_fields`, `spa.quant_method`; keys that mean something else per kind of file get their struct from `Section.payload` only in that kind. HDF5 and plot work for every kind.
 - **Still raw:** metafiles, NIR dark settings, the quant keys without a name in `QUANT_BLOCKS`, 0xB5.
 - **Tests:** `OMNIC_NATIVE_DIR` (paths separated by `os.pathsep`), skipped when unset; synthetic fixtures for each struct.
 
-**Open:** who writes type 16 and what 0xB5 holds; whether key 0x01 in spectra is also a freed slot; the newer quant keys; whether OMNIC reads a stale SEARCH tail into newer fields.
+**Open:** who writes type 16 and what 0xB5 holds; whether key 0x01 in spectra is also a freed slot; 0x18E; whether OMNIC reads a stale SEARCH tail into newer fields.

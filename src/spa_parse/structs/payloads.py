@@ -8,7 +8,7 @@ bytes are available through Section.raw / ExperimentInfo.raw.
 from ..binary import SizeMismatchError
 from ..enums import INFO_TYPES, SECTION_TYPES
 from .annotations import Annotations, BasicAnnotations
-from .arrays import Interferogram, Spectrum
+from .arrays import ChildSpectrum, Interferogram, Spectrum
 from .bench import BenchOptics
 from .custom_info import CustomInfoBoxes
 from .experiment_info import (
@@ -23,6 +23,7 @@ from .experiment_info import (
 from .flags import ProcessingFlags
 from .interferogram import InterferogramMeta
 from .member import MemberTitle, MemberTitleShort
+from .ratio import RatioState
 from .spectrum import SpectrumMeta
 from .text import Comment, DescriptionAndHistory
 
@@ -43,6 +44,9 @@ SECTION_PAYLOADS = {
     SECTION_TYPES.EXPERIMENT_INFORMATION: ExperimentInfo,
     SECTION_TYPES.CUSTOM_INFO_1_2: CustomInfoBoxes,
     SECTION_TYPES.ANNOTATIONS: Annotations,
+    SECTION_TYPES.NEWER_LAYOUT_ZEROS: RatioState,
+    **{section_type: ChildSpectrum for section_type in ChildSpectrum.METAS},
+    **{section_type: InterferogramMeta for section_type in ChildSpectrum.METAS.values()},
 }
 
 INFO_PAYLOADS = {

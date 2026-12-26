@@ -98,7 +98,16 @@ class BinaryStruct(metaclass=BinaryStructMeta):
 
     # Bytes the block holds, for layouts that may stop early: fields beyond it
     # read as None.  None: every field is there (check_size sees to that).
-    _partial_size = None
+    @property
+    def _partial_size(self):
+        return self._older_size()
+
+    # Sizes of older versions of a fixed layout: the same layout, ending
+    # earlier.
+    OLDER_SIZES = ()
+
+    def _older_size(self):
+        return self._available_size if self._available_size in self.OLDER_SIZES else None
 
     def __init__(
         self,
@@ -120,7 +129,7 @@ class BinaryStruct(metaclass=BinaryStructMeta):
 
     @classmethod
     def minimum_size(cls):
-        return cls._minimum_size
+        return min((cls._minimum_size, *cls.OLDER_SIZES))
 
     @classmethod
     def declared_size(cls):
@@ -134,7 +143,9 @@ class BinaryStruct(metaclass=BinaryStructMeta):
         if callable(size):
             return size(self)
 
-        return size
+        older = self._older_size()
+
+        return size if older is None else older
 
     @property
     def trailing_size(self):

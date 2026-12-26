@@ -40,7 +40,7 @@ def open_bytes(tmp_path, data):
 )
 def test_sizes(cls, size):
     assert cls.SIZE == size
-    assert cls.minimum_size() == size
+    assert cls._minimum_size == size             # the fields fill the struct
 
 
 def test_interferogram_meta(tmp_path):
@@ -388,7 +388,7 @@ def test_info_payload_sizes(cls, size):
     import spa_parse
 
     cls = getattr(spa_parse, cls)
-    assert cls.SIZE == cls.minimum_size() == size
+    assert cls.SIZE == cls._minimum_size == size
 
 
 def test_stepscan_info(tmp_path):

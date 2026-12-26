@@ -10,7 +10,7 @@ Each 0x82 section is an `ExperimentInfo`: a header `info_type:uint16`, `info_len
 
 | Subtype | Name | Struct | Size |
 |---|---|---|---|
-| 0x64 | `STEPSCAN` | `StepscanInfo` | 86 (`info_length` 88) |
+| 0x64 | `STEPSCAN` | `StepscanInfo` | 86 (`info_length` 88); 78 and 84 in older experiment files |
 | 0x79 | `EXPERIMENT_AND_ACCESSORY` | `ExperimentAccessoryInfo`, or `ExperimentAccessoryInfoShort` in older files | 923, or 663 |
 | 0x9D | `DETECTOR_DC` (was `UNKNOWN_157`) | `DetectorDCParameters` | 56 or 32 |
 | 0x9E | `SYSTEM_STATUS` | `SystemStatusInfo` | variable + 94 zero bytes |

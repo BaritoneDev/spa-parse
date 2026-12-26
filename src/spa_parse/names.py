@@ -28,7 +28,19 @@ SECTION_NAMES = {
     SECTION_TYPES.EXPERIMENT_INFORMATION: "experiment_info",
     SECTION_TYPES.CUSTOM_INFO_1_2: "custom_info",
     SECTION_TYPES.ANNOTATIONS: "annotations",
-    SECTION_TYPES.NEWER_LAYOUT_ZEROS: "newer_layout_zeros",
+    SECTION_TYPES.NEWER_LAYOUT_ZEROS: "ratio_state",
+    SECTION_TYPES.METADATA_CHILD_2: "child_2_meta",
+    SECTION_TYPES.CHILD_2: "child_2",
+    SECTION_TYPES.METADATA_CHILD_3: "child_3_meta",
+    SECTION_TYPES.CHILD_3: "child_3",
+    SECTION_TYPES.METADATA_CHILD_4: "child_4_meta",
+    SECTION_TYPES.CHILD_4: "child_4",
+    SECTION_TYPES.METADATA_CHILD_5: "child_5_meta",
+    SECTION_TYPES.CHILD_5: "child_5",
+    SECTION_TYPES.METADATA_SPLIT_SECOND_HALF: "split_second_half_meta",
+    SECTION_TYPES.SPLIT_SECOND_HALF: "split_second_half",
+    SECTION_TYPES.METADATA_CHILD_11: "child_11_meta",
+    SECTION_TYPES.CHILD_11: "child_11",
 }
 
 # HDF5 group name; metadata and data of the same kind share a group.
@@ -48,7 +60,19 @@ HDF_GROUP_NAMES = {
     SECTION_TYPES.EXPERIMENT_INFORMATION: "experiment_info",
     SECTION_TYPES.CUSTOM_INFO_1_2: "custom_info",
     SECTION_TYPES.ANNOTATIONS: "annotations",
-    SECTION_TYPES.NEWER_LAYOUT_ZEROS: "newer_layout_zeros",
+    SECTION_TYPES.NEWER_LAYOUT_ZEROS: "ratio_state",
+    SECTION_TYPES.METADATA_CHILD_2: "child_2",
+    SECTION_TYPES.CHILD_2: "child_2",
+    SECTION_TYPES.METADATA_CHILD_3: "child_3",
+    SECTION_TYPES.CHILD_3: "child_3",
+    SECTION_TYPES.METADATA_CHILD_4: "child_4",
+    SECTION_TYPES.CHILD_4: "child_4",
+    SECTION_TYPES.METADATA_CHILD_5: "child_5",
+    SECTION_TYPES.CHILD_5: "child_5",
+    SECTION_TYPES.METADATA_SPLIT_SECOND_HALF: "split_second_half",
+    SECTION_TYPES.SPLIT_SECOND_HALF: "split_second_half",
+    SECTION_TYPES.METADATA_CHILD_11: "child_11",
+    SECTION_TYPES.CHILD_11: "child_11",
 }
 
 # Attribute name for each EXPERIMENT_INFORMATION subtype.

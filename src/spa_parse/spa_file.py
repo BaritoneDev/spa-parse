@@ -53,6 +53,7 @@ from .enums import (
     INFO_TYPES,
     RAMAN_ACCESSORY_TYPES,
     SECTION_TYPES,
+    section_key,
 )
 from .names import INFO_NAMES, SECTION_NAMES
 from .structs import (
@@ -73,12 +74,12 @@ def _attribute_map():
     """
     Convenience attribute name -> list of (section type, info type) lookups,
     tried in order.  Experiment information is reached through its
-    subtypes; sections without a payload struct are left out.
+    subtypes.
     """
     attributes = {}
 
     for section_type, name in SECTION_NAMES.items():
-        if section_type in (SECTION_TYPES.EXPERIMENT_INFORMATION, SECTION_TYPES.NEWER_LAYOUT_ZEROS):
+        if section_type == SECTION_TYPES.EXPERIMENT_INFORMATION:
             continue
 
         attributes.setdefault(name, []).append((section_type, None))
@@ -123,7 +124,7 @@ class SectionContainer:
         """
         sections = [
             section for section in self.active_sections
-            if section.type == section_type
+            if section.key == section_key(section_type)
         ]
 
         if info_type is not None:

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.1 (2026-12-26)
+
+- **Every known size of a block is accepted**; fields that an older, shorter block lacks are `None` ([size checks](docs/format/size-checks.md)). New are two older step-scan layouts, custom info without axis labels, processing flags with another number of masks, and shorter interferogram headers.
+- **Quant methods** of newer OMNIC versions: the 29 fields they add to `method.options`, `method.collection` (how the standards were collected) and more arrays, such as `component_types` and `standard_laser_frequency`.
+- `spa.ratio_state`, and the child spectra that OMNIC keeps with a spectrum (`spa.child_2` … `spa.child_11`, `spa.split_second_half`).
+- Series settings in experiment files whose block does not state its type.
+
+Fixed:
+
+- The quant arrays called `component_types` and `composite_types` were the numbers of digits of the results: they are now `significant_digits` and `composite_significant_digits`, and the old names give the real types.
+- `sections_of` and `payloads_of` compare the full 16-bit key, so a block of a quant method is not taken for a section of a spectrum.
+- `SECTION_NAMES` and `HDF_GROUP_NAMES` call `NEWER_LAYOUT_ZEROS` `ratio_state` instead of `newer_layout_zeros`.
+
 ## 0.2.0 (2026-12-24)
 
 Reads OMNIC's other file types.

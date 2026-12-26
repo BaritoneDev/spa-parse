@@ -19,8 +19,8 @@ Both are `TextSection`s: strings in the file's code page the size of the whole s
 
 ## Custom info (`CUSTOM_INFO_1_2`, key 0x92, 728 bytes)
 
-`CustomInfoBoxes`: two 64-byte boxes, `custom_info_1` and `custom_info_2`, each holding up to 63 characters + NUL (confirmed by a local sample filled to the brim). The 600 bytes after them are four 150-byte axis labels, `custom_x_axis`, `custom_y_axis`, `custom_x_axis_abbrev` and `custom_y_axis_abbrev`, in OMNIC's order. "Raman Intensity" sits at +278 = `custom_y_axis` in the Raman files. Adding a box also adds a "Custom info 1 added on …" history line.
+`CustomInfoBoxes`: two 64-byte boxes, `custom_info_1` and `custom_info_2`, each holding up to 63 characters + NUL (confirmed by a local sample filled to the brim). The 600 bytes after them are four 150-byte axis labels, `custom_x_axis`, `custom_y_axis`, `custom_x_axis_abbrev` and `custom_y_axis_abbrev`, in OMNIC's order. "Raman Intensity" sits at +278 = `custom_y_axis` in the Raman files. OMNIC also reads a 128-byte version with the two boxes only. Adding a box also adds a "Custom info 1 added on …" history line.
 
 ## Raw blocks
 
-A section type without a registered struct has `payload is None`; its bytes stay available through `Section.raw` / `raw_view` (and `ExperimentInfo.raw` for unregistered info subtypes). This covers `NEWER_LAYOUT_ZEROS` (0x80) and unknown keys.
+A section type without a registered struct has `payload is None`; its bytes stay available through `Section.raw` / `raw_view` (and `ExperimentInfo.raw` for unregistered info subtypes). This covers unknown keys.

@@ -5,7 +5,7 @@ Checked on the sample files below and against how OMNIC reads and writes these f
 **Test files** (`scripts/fetch_test_files.py`, kept apart from the SPA files in `test_files/omnic_groups/`; the SPA tests only collect `*.spa`):
 - **SpectroChemPy (pinned commit `08bb9b0`, git blob hashes):**
     - SPG: `wodger.spg` (2 spectra), `CO@Mo_Al2O3.SPG` (19, with sample and background interferograms), `nh4y-activation.spg` (55, with sample interferograms);
-    - SRS: `GC_Demo`, `TGA_demo`, `rapid_scan`, `rapid_scan_reprocessed`, `high_speed` (50 MB), and `subdir/TGAIR-unreadable.srs` (unreadable for SpectroChemPy, fully readable through its table);
+    - SRS: `GC_Demo`, `TGA_demo`, `rapid_scan`, `rapid_scan_reprocessed`, `high_speed` (50 MB), and `subdir/TGAIR-unreadable.srs` (its name is SpectroChemPy's; both SpectroChemPy 1.5.0 and `SRSFile` read it);
     - the default run fetches `wodger.spg`, `CO@Mo_Al2O3.SPG` and `GC_Demo.srs`; `--all` fetches the rest.
 - **Zenodo 7777291 (CC-BY 4.0), with `--all`:** `d-BAX …SPG` (8 spectra) and `h-BAX …SPG` (11), ATR, 2021, with sample and background interferograms, written by a newer OMNIC (0x180 per member).
 - **An OMNIC demo file** with 17 spectra and the `.SPG` extension, which is **not an ordinary SPG** (file type 16, see below).
@@ -108,7 +108,9 @@ with SRSFile("run.srs") as srs:
 - HDF5: `/series`, `/gram_schmidt`, `/profiles/<k>`, `/background/<n>`. Plot: `series_figure`. The command line recognises the signature.
 - Tests: `tests/test_series.py`.
 
-**Open:** what the number before a basis vector (its Time, 0 everywhere) counts; why SpectroChemPy fails on TGAIR; data in an external file and the older layouts (no samples).
+**More keys, from the series writer's code only:** 0x06, a float32 matrix (u16 rows, u16 columns, u16 0, values), 0x1F, float32 values without a header, 0x93 and, in newer OMNIC versions, 0x14B: a u32 size and that many bytes. Contents unknown; they stay raw.
+
+**Open:** what the number before a basis vector (its Time, 0 everywhere) counts; data in an external file and the older layouts (no samples).
 
 ## SpectroChemPy's SRS reader
-Fragile where it searches for byte signatures: it needs exactly 3 or 4 hits, and the hits are filter settings, so another low-pass value or a second background breaks it. It tells reprocessed files apart by byte 292 (the table capacity) and raises on anything but 0x27/0x0F; its record framing is off by 16 bytes; it validates the time against string-buffer bytes and uses a linspace instead of the per-record times.
+Version 1.5.0 (21 Dec 2026) reads all six files, with the same spectra as `SRSFile`, bit for bit, and the first background. It finds the blocks by searching for a byte sequence, of which it needs exactly 3 hits in GC, TGA and high-speed files, and recognises reprocessed rapid scans by byte 292 (the table capacity), so another file could still fail there. Times are evenly spaced between the first and the last and rounded to 0.001 min; the stored times differ by up to 0.0015 min. The second background, the profiles, the Gram-Schmidt data and the values per spectrum (scans, temperature, pressure, peak height, direction) are not returned.

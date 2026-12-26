@@ -218,6 +218,7 @@ def test_omnic_installation():
 
             methods += 1
             header = method.header
+            method.check_sizes()
             assert known & {section.key for section in spa.active_sections}
             assert len(method.components) == header.NumComponents
             assert len(method.regions) == header.NumRegions

@@ -7,7 +7,8 @@ from .section import SectionMeta, Section
 from .spectrum import SpectrumMeta, next_power_of_two
 from .flags import ProcessingFlags
 from .interferogram import InterferogramMeta
-from .arrays import DataArray, Interferogram, Spectrum
+from .arrays import ChildSpectrum, DataArray, Interferogram, Spectrum
+from .ratio import RatioState
 from .bench import BenchOptics
 from .custom_info import CustomInfoBoxes
 from .experiment_info import (

@@ -20,3 +20,6 @@ class CustomInfoBoxes(BinaryStruct):
     custom_y_axis_abbrev = FixedString(0x242, 150)
 
     SIZE = 0x2D8
+
+    # Without the axis labels: OMNIC reads this version, no sample has it.
+    OLDER_SIZES = (0x80,)

@@ -1,3 +1,6 @@
+import struct
+from enum import IntEnum
+
 from ..binary import BinaryStruct, Enum8, Int32, SizeMismatchError, UInt8, UInt16, UInt32
 from ..enums import FILE_TYPES, SECTION_TYPES, section_key, section_type_of
 from .configuration import MenuItem, Signature, SignatureText, ToolbarState, WheelRecord, toolbar_struct
@@ -203,12 +206,20 @@ class Section:
         self.check_bounds()
 
         if self.type == SECTION_TYPES.EXPERIMENT_INFORMATION and not self._has_info_header():
-            return self._build(WheelRecord) if self.owner_class == WHEEL_CLASS else None
+            if self.owner_class == WHEEL_CLASS:
+                return self._build(WheelRecord)
+
+            return self._owned_info()
 
         cls = self._native_struct()
 
         if cls is not None:
             return self._build(cls)
+
+        # A key outside the enums is a plain int, which would equal the member
+        # with the same low byte (0x7B of a quant method, METADATA_CHILD_2).
+        if not isinstance(self.type, IntEnum):
+            return None
 
         payload = build_payload(
             self.PAYLOADS or SECTION_PAYLOADS,
@@ -223,6 +234,19 @@ class Section:
             payload._bind(self.container, self.type)
 
         return payload
+
+    def _owned_info(self):
+        from .experiment_info import OwnedExperimentInfo
+        from .parameter_sets import PARAMETER_SETS
+
+        info_type, info_length = struct.unpack("<HI", self.file.read(self.offset, 6).ljust(6, b"\x00"))
+
+        if self.owner_class not in PARAMETER_SETS or info_type or not info_length:
+            return None
+
+        info = OwnedExperimentInfo(self.file, self.offset, self.available_length, self.owner_class)
+        info.check_size()
+        return info
 
     def _build(self, cls):
         payload = cls(self.file, self.offset, self.available_length)
@@ -249,8 +273,8 @@ class Section:
         return None
 
     def _has_info_header(self):
-        # Blocks of a few classes (0x40, some 0x38) in experiment files have
-        # no info header; the others repeat their class as info_type.
+        # Blocks of class 0x40 in experiment files have no info header, and in
+        # a few of class 0x38 its type is 0; the others repeat their class.
         return self.owner_class in (0, int.from_bytes(self.file.read(self.offset, 2), "little"))
 
     @property

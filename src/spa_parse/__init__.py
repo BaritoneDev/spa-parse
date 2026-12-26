@@ -1,4 +1,4 @@
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 from .enums import *
 from .constants import *
@@ -17,6 +17,7 @@ from .structs import (
     BenchOptics,
     Comment,
     DataArray,
+    ChildSpectrum,
     CustomInfoBoxes,
     DescriptionAndHistory,
     ExperimentAccessoryInfo,
@@ -36,6 +37,7 @@ from .structs import (
     QUANT_BLOCKS,
     QuantMethod,
     QuantRegion,
+    RatioState,
     Section,
     SECTION_PAYLOADS,
     SectionMeta,
