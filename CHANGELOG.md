@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.1 (2026-12-26)
+## 0.2.1 (2026-12-27)
 
 - **Every known size of a block is accepted**; fields that an older, shorter block lacks are `None` ([size checks](docs/format/size-checks.md)). New are two older step-scan layouts, custom info without axis labels, processing flags with another number of masks, and shorter interferogram headers.
 - **Quant methods** of newer OMNIC versions: the 29 fields they add to `method.options`, `method.collection` (how the standards were collected) and more arrays, such as `component_types` and `standard_laser_frequency`.
