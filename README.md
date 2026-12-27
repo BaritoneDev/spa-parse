@@ -8,9 +8,10 @@ It also reads OMNIC's other files:
 |---|---|---|
 | `.SPG` groups | `SPAFile`, `spa.spectra` | each spectrum with its own title, time, metadata and interferograms |
 | `.SRS` series (GC-IR, TGA-IR, rapid scan) | `SRSFile` | spectra over time, background, profiles, Gram-Schmidt data |
-| `.EXP`, `.CON`, `.RPT` | `SPAFile` | experiment, configuration and report settings, field by field |
+| `.EXP` experiments | `SPAFile` | the experiment settings behind a measurement, field by field |
 | `.QNT` quant methods | `SPAFile`, `spa.quant_method` | components, regions, standards, calibration arrays, settings |
-| `.LBD`/`.LBT` libraries | `Library` | user libraries only; commercial libraries are refused |
+
+It also reads OMNIC configuration (`.CON`) and report (`.RPT`) files with `SPAFile`, and user libraries (`.LBD`/`.LBT`) with `Library`; commercial libraries are refused.
 
 ## Features
 
