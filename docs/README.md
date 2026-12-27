@@ -1,6 +1,6 @@
 # spa_parse documentation
 
-Reference notes on the OMNIC SPA format and on how `spa_parse` reads it. Most of it was established from sample files; claims carry their evidence (file counts, tests) and hypotheses are marked as such.
+Reference notes on OMNIC's file formats (.SPA spectra, .SPG groups, .SRS series, .EXP experiments, .CON configurations, .QNT quant methods, .RPT reports, .LBD/.LBT libraries) and on how `spa_parse` reads them. Most of it was established from sample files; claims carry their evidence (file counts, tests) and hypotheses are marked as such.
 
 ## File format
 
@@ -9,7 +9,7 @@ Reference notes on the OMNIC SPA format and on how `spa_parse` reads it. Most of
 | [Overview](format/overview.md) | header, key table, section types, text encoding |
 | [Data blocks](format/spectrum-and-interferograms.md) | `SpectrumMeta`, interferogram metadata, float arrays, x axes, unit conversions |
 | [Other sections](format/sections.md) | bench and optics, comment, history, custom info, raw blocks |
-| [Processing flags](format/processing-flags.md) | the 12-byte bit field block |
+| [Processing flags](format/processing-flags.md) | the bit field block (6 or 12 bytes) |
 | [Annotations](format/annotations.md) | both annotation section types |
 | [Experiment information](format/experiment-info.md) | the 0x82 container and its subtypes: step-scan, experiment and accessory, system status, peak tables, laser frequency, detector DC |
 | [Parameter sets](format/parameter-sets.md) | collect, bench, search, quality, series and report settings in experiments and configurations |

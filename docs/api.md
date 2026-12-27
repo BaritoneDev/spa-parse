@@ -7,7 +7,7 @@ How the parser is organised. Usage examples are in the main README.
 - **`binary/`:** a fixed-offset field framework. `BinaryStruct` subclasses declare descriptors (`UInt16`, `Float32`, `Enum8/16/32`, `FixedString`, `CString`, `Bytes`, `BitField`, `Timestamp32`, …) at byte offsets; reads and writes go straight to the memory-mapped file. Structs inherit fields and `SIZE` from base structs.
     - `BitField(offset, shift, width)` fields are *overlay* fields: they may share bytes with each other and with a byte field.
     - `CString` reads up to the first NUL (OMNIC leaves stale text after the NUL in some buffers); `FixedString` strips NUL padding.
-    - `TRAILING` (None / `"zero"` / `"any"`) and `check_size()` decide what a section longer than its struct may contain ([size checks](format/size-checks.md)).
+    - `TRAILING` (None / `"zero"` / `"any"`) and `check_size()` decide what a section longer than its struct may contain; `OLDER_SIZES` lists the shorter versions that older OMNIC versions write, whose missing fields read `None` ([size checks](format/size-checks.md#accepted-sizes)).
     - `decode_text`/`encode_text` round-trip text losslessly in the file's code page ([overview](format/overview.md#text-encoding)).
 - **`enums.py`:** every section key, info subtype and enum or flag type. Values outside an enum stay plain ints; `test_enum_values_are_known` checks the samples.
 - **`names.py`:** `SECTION_NAMES` / `INFO_NAMES`, the attribute names.
@@ -23,7 +23,7 @@ How the parser is organised. Usage examples are in the main README.
 - **Series:** `SRSFile` opens `.srs` files (GC-IR, TGA-IR, rapid scan); `x, times, values = srs.to_numpy()` ([SPG and SRS](format/spg-srs.md)).
 - **Libraries:** `Library` reads user libraries (`.lbd`/`.lbt`); commercial ones are refused ([libraries](format/libraries.md)).
 - **Kind:** `spa.kind` (`FILE_TYPES`): spectrum, group, experiment, configuration, quant method or saved report. `section.key` is the u16 key, `section.type` its `SECTION_TYPES` member or the key itself.
-- **Quant methods and configurations:** `spa.quant_method` ([native files](format/native-files.md#quant-methods-type-4)), `spa.menu_items`, `spa.toolbar_buttons`; `spa.wheels` of an experiment, `spa.report_fields` of a report template.
+- **Quant methods and configurations:** `spa.quant_method` ([native files](format/native-files.md#quant-methods-type-4)), with `header`, `options`, `collection` (the collection settings of the standards, newer methods only) and the arrays per component, class or composite, `spa.menu_items`, `spa.toolbar_buttons`; `spa.wheels` of an experiment, `spa.report_fields` of a report template.
 - **Parameter sets:** `spa.data_collection_parameters`, `spa.bench_parameters`, `spa.search_parameters`, … of an experiment or configuration ([parameter sets](format/parameter-sets.md)).
 - **Lists and shortcuts:** `spa.section_types`, `spa.info_types` (file order), `spa.datetime`, `spa.title`, `spa.number_of_sections`.
 - **Validation:** sizes are checked lazily on payload access, and `spa.check_sizes()` runs every check at once ([size checks](format/size-checks.md)).

@@ -30,7 +30,7 @@ The SpectroChemPy OMNIC format reference (`docs/sources/devguide/file_formats/om
 |---|---|---|
 | 0x6a +0..+12 | unknown codes | bench, detector, beamsplitter and source enums, with the numbering checked against the samples |
 | 0x6a +52 | not mentioned | `accessory_id` (OMNIC `AccessoryID`, identifies the accessory unit) |
-| 0x69 (12 bytes) | unknown | `ProcessingFlags`: a u16 version and two u32 masks, bits 0–41 named after OMNIC's JCAMP-DX labels (FFT, ratio, %T→absorbance, subtraction, baseline correction, truncated, …) |
+| 0x69 (12 bytes) | unknown | `ProcessingFlags`: the number of masks (u16) and two u32 masks, bits 0–41 named after OMNIC's JCAMP-DX labels (FFT, ratio, %T→absorbance, subtraction, baseline correction, truncated, …) |
 | 0x64/0x65 (24 bytes) | unknown companions | `InterferogramMeta` (ifg points, scans, ZPD, reference frequency) |
 | 0x82 0x9e / 0x9d / 0xa6 | unknown | SYSTEM_STATUS (RTF and text strings, NUL block), DETECTOR_DC (OMNIC "OFFS", 14 or 8 fields), LASERFREQ (INSTSPEC), all recognised as OMNIC class IDs |
 | 0x82 0x79 between +413 and +670 | unresolved numbers and padding | every field named from OMNIC's parameter list (warn/abort bitmaps, resolution limits, background and spectrum check levels, test bitmaps) |

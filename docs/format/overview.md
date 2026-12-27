@@ -60,7 +60,7 @@ Each 16-byte record (`SectionMeta`, exposed on `Section`):
 | 0x64 / 0x65 | interferogram metadata (24 bytes) | [data blocks](spectrum-and-interferograms.md) |
 | 0x66 / 0x67 | sample / background interferogram | [data blocks](spectrum-and-interferograms.md) |
 | 0x68 / 0xBB | basic annotations / annotations | [annotations](annotations.md) |
-| 0x69 | `PROCESSING_FLAGS` (12 bytes) | [processing flags](processing-flags.md) |
+| 0x69 | `PROCESSING_FLAGS` (6 or 12 bytes) | [processing flags](processing-flags.md) |
 | 0x6A | `BENCH_SETTINGS_AND_OPTICS` (56 bytes) | [sections](sections.md) |
 | 0x80 | `NEWER_LAYOUT_ZEROS` (128 bytes) | above |
 | 0x82 | `EXPERIMENT_INFORMATION` | [experiment information](experiment-info.md) |

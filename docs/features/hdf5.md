@@ -11,7 +11,8 @@
 - **Ordering:** groups keep insertion order (link creation order tracked and indexed) in the logical order spectrum → spectrum_meta → interferograms → instrument → experiment → text → annotations → raw → sections. Attributes follow struct field order.
 - **Field names** are the Python names.
 - **`/spectra/<n>/`** (group files and saved reports) holds one spectrum each, with its title and times and the single-spectrum layout; the root then has no `/spectrum`.
-- **OMNIC's own files:** `/quant_method` (header, options, every named array), `/menu`, `/toolbar`, `/wheels`.
+- **Child spectra:** `/children/<name>` (`child_2` … `child_11`, `split_second_half`) holds each spectrum that OMNIC keeps with the main one, float32, with its meta fields as attributes; `/ratio_state` is written only when one of its fields is not 0. Both are absent from nearly every file.
+- **OMNIC's own files:** `/quant_method` (header, options, `collection`, every named array), `/menu`, `/toolbar`, `/wheels`.
 - **Series files** have `/series` (`values` as spectra × points with `time` and `x` as dimension scales, a `records` table, info, metadata, history), `/gram_schmidt`, `/profiles/<k>` and `/background/<n>` instead.
 - **`/sections`** lists the key table with the HDF5 path of each section.
 - **`/raw`** keeps every section without a decoder, so no information is dropped.

@@ -1,8 +1,8 @@
-# Processing flags (`ProcessingFlags`, key 0x69, 12 bytes)
+# Processing flags (`ProcessingFlags`, key 0x69, 6 or 12 bytes)
 
 **Layout (from OMNIC).** OMNIC writes this block as the number of masks (u16, 2), followed by two u32 bit masks. Bits 0–31 are in bytes 2–5 and bits 32–63 in bytes 6–9: bit *n* is `BitField(2 + n // 8, n % 8)` for *n* < 32, and `BitField(6 + (n − 32) // 8, (n − 32) % 8)` from 32 up. OMNIC writes 10 bytes; our samples have 12, and the last two are always 0. OMNIC's JCAMP-DX export prints a `##DATA PROCESSING` label for every bit from 0 to 41, and those labels name the bits below. Bits 42–45 have no label, so they are named after what sets them. Thermo calls the block "History Bits" and labels most of bits 0–25 the same way, with small differences: bit 7 is "Subtraction", and bit 9 is "%Reflectance→Kubelka Munk".
 
-**Native struct.** `ProcessingFlags` keeps the 12 bytes as `raw`. It exposes each OMNIC bit as a `BitField` under a snake_case form of its label; `NAMED` lists them in bit order, and `repr()` shows only the bits that are set. The coarse nibbles and bytes are also available as `bitfield_2_u`, `bitfield_4`, …; `bitfield_2_u` is the *high* nibble of byte 2.
+**Native struct.** `ProcessingFlags` keeps the block's bytes as `raw` (12, or 6 for a block with one mask; a new value must have the same length). A block with one mask has bits 0–31 only; the bits from 32 read `None`. It exposes each OMNIC bit as a `BitField` under a snake_case form of its label; `NAMED` lists them in bit order, and `repr()` shows only the bits that are set. The coarse nibbles and bytes are also available as `bitfield_2_u`, `bitfield_4`, …; `bitfield_2_u` is the *high* nibble of byte 2.
 
 ## Bits
 
